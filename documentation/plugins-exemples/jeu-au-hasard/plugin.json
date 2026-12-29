@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "jeu-au-hasard",
+  "name": "Jeu au hasard",
+  "version": "1.0.0",
+  "author": "RETRO HUB",
+  "description": "Choisit pour vous un jeu, de préférence un que vous n’avez jamais lancé.",
+  "permissions": ["library:read"],
+  "commands": [{ "id": "choisir", "title": "Choisir un jeu" }]
+}

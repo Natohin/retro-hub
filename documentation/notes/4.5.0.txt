@@ -1,0 +1,2 @@
+Page de profil : photo, bannière, présentation, vitrine, niveau, activité et temps de jeu.
+Amis : échangez vos cartes de profil pour voir les jeux et les temps de chacun.

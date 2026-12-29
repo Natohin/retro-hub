@@ -1,0 +1,149 @@
+import type { Friend, ProfileCard, ProfileEdit } from './card'
+import type { PluginDraft, PluginList } from './plugins'
+import type {
+  DatabaseStatus, UpdateInfo, Check, ModCheck, ModDraft, ModdingState, ModEdit, RomInfo, EmulatorCandidate, EmulatorInput, GameEdit, GameSaves, Prefs, RestoreStep, SaveOverview, ScanProgress, ScanResult, Session, SettingsPatch, Snapshot, ThemeColors
+} from './types'
+
+/** Contrat unique entre l'interface et le processus principal. */
+export interface RetroHubApi {
+  snapshot(): Promise<Snapshot>
+  /** Ouvre un sélecteur de fichiers ; renvoie null si l'utilisateur annule. */
+  importFiles(): Promise<ScanResult | null>
+  importPaths(paths: string[]): Promise<ScanResult>
+  addFolder(): Promise<ScanResult | null>
+  removeFolder(id: number): Promise<void>
+  /** Remplace un dossier surveillé déplacé et met à jour le chemin des jeux retrouvés. */
+  relocateFolder(id: number): Promise<number | null>
+  scanAll(): Promise<ScanResult>
+  cancelScan(): Promise<void>
+  updateGame(id: number, edit: GameEdit): Promise<true>
+  setFavorite(id: number, favorite: boolean): Promise<void>
+  /** Retire le jeu de la bibliothèque. Le fichier du jeu n'est jamais supprimé. */
+  removeGame(id: number): Promise<void>
+  clearIgnored(): Promise<number>
+  chooseCover(id: number): Promise<boolean>
+  clearCover(id: number): Promise<void>
+  /** Cherche la jaquette d'un jeu, ou toutes celles qui manquent si id est null. Renvoie le nombre d'images trouvées. */
+  findCovers(id: number | null): Promise<number>
+  revealGame(id: number): Promise<void>
+  play(id: number): Promise<void>
+  pickEmulator(): Promise<EmulatorCandidate | null>
+  detectEmulators(chooseFolder: boolean): Promise<EmulatorCandidate[] | null>
+  pickCore(exePath: string): Promise<string | null>
+  /** Surveille un dossier et ajoute les émulateurs connus qu'il contient. Renvoie leur nombre, ou null si annulé. */
+  addEmulatorFolder(): Promise<number | null>
+  removeEmulatorFolder(path: string): Promise<void>
+  saveEmulator(id: number | null, input: EmulatorInput): Promise<number>
+  deleteEmulator(id: number): Promise<void>
+  testEmulator(input: EmulatorInput): Promise<Check[]>
+  openEmulator(id: number): Promise<void>
+  updateSettings(patch: SettingsPatch): Promise<void>
+
+  createProfile(name: string, color: string): Promise<number>
+  updateProfile(id: number, name: string, color: string): Promise<true>
+  /** Supprime aussi l'historique, les favoris et les catégories du profil, jamais ses copies de sécurité. */
+  deleteProfile(id: number): Promise<void>
+  switchProfile(id: number): Promise<void>
+  profileCard(): Promise<ProfileCard>
+  /** Lit une image choisie par l'utilisateur, à recadrer avant enregistrement. */
+  pickPicture(): Promise<string | null>
+  customizeProfile(edit: ProfileEdit): Promise<true>
+  /** Enregistre la carte du profil actif dans un fichier à envoyer. */
+  exportCard(): Promise<string | null>
+  /** Ajoute ou met à jour des amis à partir de leurs cartes. null ouvre un sélecteur. */
+  importCards(paths: string[] | null): Promise<{ id: number; name: string; updated: boolean } | null>
+  friends(): Promise<Friend[]>
+  friendCard(id: number): Promise<ProfileCard>
+  removeFriend(id: number): Promise<void>
+  updatePrefs(patch: Partial<Omit<Prefs, 'background'>>): Promise<void>
+  chooseBackground(): Promise<boolean>
+  clearBackground(): Promise<void>
+  saveTheme(name: string, colors: ThemeColors): Promise<string>
+  deleteTheme(id: string): Promise<void>
+
+  createCategory(name: string): Promise<number>
+  renameCategory(id: number, name: string): Promise<void>
+  deleteCategory(id: number): Promise<void>
+  setGameCategories(gameId: number, categoryIds: number[]): Promise<void>
+  sessions(allProfiles: boolean): Promise<Session[]>
+
+  saveOverview(): Promise<SaveOverview>
+  gameSaves(gameId: number): Promise<GameSaves>
+  linkSave(gameId: number, folder: boolean): Promise<boolean>
+  unlinkSave(gameId: number, path: string): Promise<void>
+  createBackup(gameId: number, label: string): Promise<number>
+  previewRestore(backupId: number): Promise<RestoreStep[]>
+  /** Copie d'abord les sauvegardes actuelles, puis restaure. Renvoie le nombre de fichiers écrits. */
+  restoreBackup(backupId: number): Promise<number>
+  deleteBackup(backupId: number): Promise<void>
+  revealBackup(backupId: number): Promise<void>
+  pickSavesDir(): Promise<string | null>
+
+  modding(gameId: number): Promise<ModdingState>
+  /** Fait choisir un mod et décrit son contenu, sans rien installer. */
+  inspectMod(folder: boolean): Promise<ModDraft | null>
+  pickModTarget(gameId: number): Promise<string | null>
+  addMod(gameId: number, draft: ModDraft, targetDir: string): Promise<number>
+  updateMod(gameId: number, modId: number, edit: ModEdit): Promise<true>
+  deleteMod(gameId: number, modId: number): Promise<void>
+  saveModProfile(gameId: number, id: number | null, name: string, modIds: number[]): Promise<number>
+  deleteModProfile(gameId: number, id: number): Promise<void>
+  checkMods(gameId: number, modIds: number[]): Promise<ModCheck[]>
+  /** null = revenir au jeu original. Renvoie d'éventuelles remarques. */
+  applyMods(gameId: number, profileId: number | null): Promise<string[]>
+  romInfo(gameId: number): Promise<RomInfo>
+  /** Fait choisir une version modifiée du jeu puis l'emplacement du patch. Renvoie le chemin créé. */
+  createPatch(gameId: number): Promise<string | null>
+
+  plugins(): Promise<PluginList>
+  /** Fait choisir un plugin et décrit ce qu'il demande, sans l'installer. */
+  inspectPlugin(folder: boolean): Promise<PluginDraft | null>
+  installPlugin(source: string, replace: boolean): Promise<string>
+  /** `fingerprint` : les fichiers que l'utilisateur a acceptés. */
+  enablePlugin(id: string, fingerprint: string): Promise<true>
+  /** Renvoie les plugins dépendants désactivés avec lui. */
+  disablePlugin(id: string): Promise<string[]>
+  uninstallPlugin(id: string): Promise<true>
+  runPluginCommand(id: string, command: string): Promise<string>
+
+  databaseStatus(): Promise<DatabaseStatus>
+  optimizeDatabase(): Promise<DatabaseStatus>
+  exportDatabase(): Promise<string | null>
+  setUpdateSource(source: string): Promise<true>
+  pickUpdateFolder(): Promise<string | null>
+  /** null = version à jour. */
+  checkUpdate(): Promise<UpdateInfo | null>
+  downloadUpdate(): Promise<true>
+  /** Ferme RETRO HUB et ouvre l'installateur vérifié. */
+  installUpdate(): Promise<void>
+  /** Change l'emplacement des jeux ou des sauvegardes sans déplacer ni supprimer de fichier. */
+  chooseDirectory(kind: 'games' | 'saves'): Promise<number | null>
+  openDirectory(kind: 'home' | 'games' | 'saves' | 'emulators' | 'logs' | 'config'): Promise<void>
+  markNotificationsRead(): Promise<void>
+  clearNotifications(): Promise<void>
+}
+
+export type ApiMethod = keyof RetroHubApi
+
+const methods: Record<ApiMethod, true> = {
+  snapshot: true, importFiles: true, importPaths: true, addFolder: true, removeFolder: true, relocateFolder: true,
+  scanAll: true, cancelScan: true, updateGame: true, setFavorite: true, removeGame: true, clearIgnored: true,
+  chooseCover: true, clearCover: true, findCovers: true, addEmulatorFolder: true, removeEmulatorFolder: true, revealGame: true, play: true, pickEmulator: true, detectEmulators: true,
+  pickCore: true, saveEmulator: true, deleteEmulator: true, testEmulator: true, openEmulator: true,
+  updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,
+  chooseBackground: true, clearBackground: true, saveTheme: true, deleteTheme: true, createCategory: true, renameCategory: true,
+  deleteCategory: true, setGameCategories: true, sessions: true, saveOverview: true, gameSaves: true, linkSave: true, unlinkSave: true,
+  createBackup: true, previewRestore: true, restoreBackup: true, deleteBackup: true, revealBackup: true, pickSavesDir: true,
+  modding: true, inspectMod: true, pickModTarget: true, addMod: true, updateMod: true, deleteMod: true, saveModProfile: true, deleteModProfile: true,
+  checkMods: true, applyMods: true, romInfo: true, createPatch: true,
+  plugins: true, inspectPlugin: true, installPlugin: true, enablePlugin: true, disablePlugin: true, uninstallPlugin: true, runPluginCommand: true,
+  databaseStatus: true, optimizeDatabase: true, exportDatabase: true, setUpdateSource: true, pickUpdateFolder: true, checkUpdate: true, downloadUpdate: true, installUpdate: true, chooseDirectory: true, openDirectory: true, markNotificationsRead: true, clearNotifications: true
+}
+export const API_METHODS = Object.keys(methods) as ApiMethod[]
+
+export interface Bridge {
+  invoke(method: ApiMethod, args: unknown[]): Promise<unknown>
+  onChanged(listener: () => void): () => void
+  onScan(listener: (progress: ScanProgress) => void): () => void
+  pathForFile(file: File): string
+}

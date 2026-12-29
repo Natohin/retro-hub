@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "id": "journal-de-jeu",
+  "name": "Journal de jeu",
+  "version": "1.0.0",
+  "author": "RETRO HUB",
+  "description": "Note la date et la durée de chaque partie, tant qu’il est activé.",
+  "permissions": ["events", "storage"],
+  "commands": [{ "id": "afficher", "title": "Lire le journal" }, { "id": "vider", "title": "Vider le journal" }]
+}

@@ -1,0 +1,3 @@
+Jaquettes trouvées automatiquement pour les jeux ajoutés.
+Les jeux et émulateurs déposés dans un dossier surveillé apparaissent seuls.
+Les jaquettes sont affichées en entier.

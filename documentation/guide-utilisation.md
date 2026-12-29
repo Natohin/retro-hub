@@ -1,0 +1,111 @@
+# Guide d'utilisation
+
+## 1. Ajouter des jeux
+
+Avec le bouton **+** en haut de la fenêtre :
+
+- **Ajouter des fichiers** : un ou plusieurs jeux précis.
+- **Surveiller un dossier** : tout le dossier et ses sous-dossiers, repris à chaque scan.
+- **Scanner mes dossiers** : le dossier `games` et tous les dossiers surveillés.
+
+Vous pouvez aussi déposer des fichiers ou dossiers dans la fenêtre.
+
+La console est reconnue par l'extension, puis par l'en-tête du fichier, puis par le nom du dossier. Pour les formats ambigus (`.chd`, `.7z`, arcade en `.zip`), rangez les jeux dans un dossier portant le nom de la console : `games\ps2`, `games\dreamcast`, `games\arcade`. Une image disque non identifiée apparaît dans **Consoles > Les classer**.
+
+Une jaquette est reprise automatiquement si une image du même nom se trouve à côté du jeu, ou dans un sous-dossier `covers`, `images`, `boxart` ou `jaquettes`.
+
+## 2. Configurer un émulateur
+
+1. Installez l'émulateur depuis son site officiel.
+2. Ouvrez **Émulateurs**, puis **Ajouter un émulateur** ou **Détecter**.
+3. Vérifiez les consoles et les arguments, cliquez sur **Tester la configuration**, puis enregistrez.
+
+Le test vérifie l'exécutable, les arguments et les cœurs ; il ne garantit pas qu'un jeu donné fonctionne. **RetroArch** demande un cœur (`.dll`) pour chaque console.
+
+| Repère | Remplacé par |
+| --- | --- |
+| `{rom}` | chemin complet du jeu |
+| `{romName}` | nom sans extension (MAME) |
+| `{romFile}` | nom avec extension |
+| `{romDir}` | dossier du jeu |
+| `{core}` | cœur RetroArch de la console |
+| `{emulatorDir}` | dossier de l'émulateur |
+
+Chaque console a un émulateur par défaut ; un jeu peut en utiliser un autre dans ses paramètres.
+
+## 3. Jouer
+
+Cliquez sur une jaquette pour ouvrir le jeu, puis sur **Jouer**. Un double-clic le lance directement. Le temps de jeu correspond à la durée d'ouverture de l'émulateur.
+
+`Échap` ferme le jeu sélectionné. Les autres raccourcis se modifient dans **Paramètres > Raccourcis**.
+
+## 4. Sauvegardes
+
+RETRO HUB cherche les sauvegardes portant le nom du jeu, à côté du jeu et dans les dossiers de sauvegardes indiqués pour l'émulateur (**Émulateurs > Modifier**). Pour une carte mémoire ou un dossier commun à plusieurs jeux (PS2, GameCube, PSP, 3DS, Switch…), ouvrez le jeu, cliquez sur **Sauvegardes**, puis **Associer un fichier** ou **un dossier**.
+
+**Nintendo 3DS et Switch** : les émulateurs rangent ces sauvegardes par numéro de jeu, dans leur dossier `sdmc` (3DS) ou `nand\user\save` (Eden). RETRO HUB lit ce numéro dans le jeu 3DS, et entre crochets dans le nom du fichier Switch. Si l'émulateur n'avait jamais servi au moment de son ajout, indiquez ensuite ce dossier dans **Émulateurs > Modifier**. Les états instantanés (« savestates ») 3DS ne sont pas copiés.
+
+- **Copier maintenant** crée une copie vérifiée, gardée jusqu'à ce que vous la supprimiez.
+- Une **copie automatique** est faite après chaque partie si la sauvegarde a changé. Les plus anciennes sont élaguées (10 par jeu et par profil, réglable).
+- **Restaurer** montre les fichiers concernés, demande confirmation et copie d'abord l'état actuel : une restauration peut donc toujours être annulée. Les fichiers créés depuis la copie ne sont pas supprimés.
+
+Attention : restaurer une carte mémoire commune ramène en arrière tous les jeux qu'elle contient.
+
+## 5. Profils, catégories, statistiques
+
+Le rond en haut à droite change de profil. Chacun a ses favoris, son historique, ses catégories et son apparence. Les sauvegardes des émulateurs, elles, restent communes à tous les profils.
+
+Créez vos catégories dans **Paramètres > Général**, puis rangez un jeu depuis ses paramètres. Chaque catégorie remplie devient une étagère de l'accueil.
+
+## 6. Apparence
+
+**Paramètres > Apparence** : thèmes, création d'un thème avec aperçu immédiat, image de fond, grille ou liste, animations et étagères de l'accueil.
+
+## 7. Modding Studio
+
+Ouvrez **Modding**, choisissez un jeu, puis **Ajouter un mod** (`.ips`, `.bps`, `.ups` ou `.zip`) ou **Ajouter un dossier**. Rien ne change avant **Appliquer ce profil**.
+
+| Type | Effet |
+| --- | --- |
+| Patch | Appliqué à une **copie** du jeu. L'original n'est jamais modifié ; l'émulateur reçoit la copie. |
+| Fichiers (textures…) | Posés dans le dossier que vous indiquez. Chaque fichier remplacé est d'abord copié, puis remis en place par **Revenir à l'original**. |
+
+- Un **profil de mods** est une liste ordonnée de mods activés. Un jeu peut en avoir plusieurs, un seul est appliqué.
+- **Vérifier la compatibilité** contrôle la version du jeu, les dépendances, l'ordre et les conflits. Le format IPS ne permet pas de contrôler la version du jeu.
+- **Créer un patch** compare votre jeu à une version que vous avez modifiée et produit un `.bps`.
+- Un jeu en `.zip` est accepté s'il est seul dans l'archive. Les formats `.chd`, `.7z`, `.cue`, `.rvz` ne peuvent pas être patchés, et la limite est de 512 Mo.
+- Une copie modifiée peut avoir ses propres sauvegardes, rangées dans `mods\builds`. Elles sont conservées et incluses dans les copies de sécurité.
+
+Un mod peut contenir `retrohub-mod.json` : `{ "id": "pack-hd", "name": "Pack HD", "version": "1.0", "author": "…", "description": "…", "requires": [{ "id": "base", "version": "1.0" }], "conflicts": ["autre"] }`. Les archives contenant un programme sont refusées.
+
+## 8. Plugins
+
+**Plugins > Installer un dossier** ou **un ZIP**. Un plugin installé reste désactivé jusqu'à ce que vous acceptiez ses autorisations. Il n'a accès ni à vos fichiers ni à Internet. S'il se bloque, plante, fait trois erreurs de suite ou si ses fichiers changent, il est désactivé et la raison est affichée.
+
+Deux exemples sont dans `documentation\plugins-exemples`.
+
+## 9. Maintenance et mises à jour
+
+**Paramètres > Maintenance** vérifie et optimise la base, et en enregistre une copie.
+
+RETRO HUB n'a pas de serveur de mises à jour : il ne contacte personne tant que vous n'avez pas indiqué une **source**, un dossier ou une adresse `https://` contenant `latest.json` et l'installateur. L'installateur téléchargé est comparé à l'empreinte annoncée, puis lancé seulement quand vous le demandez. Cette empreinte détecte un fichier abîmé, pas une source malveillante : n'indiquez qu'une source de confiance.
+
+## 10. Déplacer ses dossiers
+
+Déplacez le dossier dans l'Explorateur, puis indiquez sa nouvelle place dans **Paramètres** (**Changer** ou **Dossier déplacé**). Titres, favoris et temps de jeu sont conservés.
+
+RETRO HUB ne supprime jamais un fichier de jeu : **Retirer de la bibliothèque** n'enlève que la fiche.
+
+## Ajout automatique et jaquettes
+
+- **Jeux** : tout jeu copié dans `games` ou dans un dossier surveillé (**Paramètres > Général**) apparaît en quelques secondes, même s'il a été ajouté pendant que RETRO HUB était fermé.
+- **Émulateurs** : un émulateur connu, extrait dans `emulators` ou dans un dossier surveillé (**Émulateurs > Dossiers surveillés**), est ajouté avec ses consoles. Il ne remplace jamais votre émulateur par défaut. Une archive `.zip` ou `.7z` doit d'abord être extraite. RetroArch demande encore de choisir ses cœurs.
+- **Jaquettes** : elles viennent de la base publique libretro-thumbnails, d'après le nom du jeu. Seuls la console et le nom de l'image sont transmis. Sans correspondance exacte, aucune image n'est mise : corrigez le titre puis cliquez sur **Chercher la jaquette**, ou choisissez une image. Une jaquette enlevée ne revient pas seule. Les jeux Switch et d'arcade ne sont pas couverts.
+- Ces deux automatismes se désactivent dans **Paramètres > Général > Automatismes**.
+
+## Profil et amis
+
+- **Profil** montre vos jeux, vos temps de jeu, votre activité et votre niveau, calculé sur le temps joué. **Modifier mon profil** change le nom, la photo, la bannière, la présentation et la vitrine (6 jeux au maximum).
+- **Enregistrer ma carte** crée un fichier `.rhcarte` à envoyer à un ami. Il contient votre nom, vos images, votre présentation, la liste de vos jeux avec leurs temps et leurs dates. Il ne contient ni jeu, ni sauvegarde, ni chemin de votre PC.
+- **Ajouter un ami** lit la carte reçue. Vous pouvez aussi la déposer dans la fenêtre. Une carte est une photo à un instant donné : pour actualiser un ami, ajoutez sa nouvelle carte, elle remplace l'ancienne.
+- Chaque profil de RETRO HUB a sa propre liste d'amis. Rien n'est envoyé sur internet par l'application.

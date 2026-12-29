@@ -1,0 +1,15 @@
+appId: app.retrohub.desktop
+productName: RETRO HUB
+directories: { output: release, buildResources: assets }
+files: [out/**, package.json, assets/icons/icon.png]
+afterPack: scripts/after-pack.mjs
+electronDist: node_modules/electron/dist
+win: { icon: assets/icons/icon.png }
+nsis:
+  include: scripts/installer.nsh
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  artifactName: RETRO-HUB-Setup-${version}.${ext}
+  language: "1036"

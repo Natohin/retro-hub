@@ -1,0 +1,18 @@
+# Tout est ignoré, sauf le code du projet : jeux, sauvegardes, base, réglages et émulateurs ne partent jamais en ligne.
+/*
+!/.gitignore
+!/.gitattributes
+!/src/
+!/tests/
+!/scripts/
+!/assets/
+!/documentation/
+!/LICENSE
+!/README.md
+!/Lancer RETRO HUB.cmd
+!/electron-builder.yml
+!/electron.vite.config.ts
+!/package.json
+!/package-lock.json
+!/tsconfig.json
+!/vitest.config.ts

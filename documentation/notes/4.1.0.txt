@@ -1,0 +1,3 @@
+Nintendo 3DS : détection, lancement avec Lime3DS, Azahar ou Citra, sauvegardes retrouvées par numéro de jeu.
+Une archive que les émulateurs d'une console ne savent pas ouvrir n'est plus ajoutée comme un jeu.
+Un message prévient quand un jeu 3DS est chiffré.

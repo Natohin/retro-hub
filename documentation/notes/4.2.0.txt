@@ -1,0 +1,3 @@
+Nintendo Switch : détection, lancement avec Eden, sauvegardes retrouvées par numéro de jeu.
+No$GBA reconnu pour la Game Boy Advance et la Nintendo DS.
+La rangée des jeux ajoutés récemment reste au début après un ajout.

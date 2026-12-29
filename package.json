@@ -1,0 +1,39 @@
+{
+  "name": "retro-hub",
+  "productName": "RETRO HUB",
+  "version": "4.5.0",
+  "description": "Bibliothèque universelle de jeux rétro",
+  "author": "RETRO HUB",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "electron-vite build && node tests/e2e/library.mjs && node tests/e2e/auto.mjs && node tests/e2e/profile.mjs && node tests/e2e/personal.mjs && node tests/e2e/modding.mjs && node tests/e2e/plugins.mjs && node tests/e2e/plugin-starts.mjs && node tests/e2e/performance.mjs",
+    "publier": "node scripts/publier.mjs",
+    "test:installer": "node tests/installer.mjs",
+    "package": "npm run build && electron-builder --win dir --publish never",
+    "installer": "npm run build && electron-builder --win nsis --publish never && node scripts/update-manifest.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "lucide-react": "^1.96.0",
+    "playwright-core": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,69 @@
+# Architecture
+
+**Electron + TypeScript + React + SQLite.** Tauri serait plus léger mais demande Rust ; .NET et Python rendent une interface très personnalisée plus longue à réaliser ou à distribuer. SQLite est celui de Node.js (`node:sqlite`), sans module natif à compiler.
+
+| Emplacement | Rôle |
+| --- | --- |
+| `src/shared` | Types, contrat entre processus (`api.ts`), consoles, modèles d'émulateurs, filtres et tris |
+| `src/main/core` | Logique sans Electron, donc testable : base, détection, scan, lancement, configuration |
+| `src/main/handlers.ts` | Validation des demandes de l'interface et boîtes de dialogue |
+| `src/main/index.ts` | Démarrage, fenêtre, sécurité |
+| `src/main/plugin-host.ts` | Exécution isolée des plugins |
+| `src/preload` | Ponts vers l'interface (`index.ts`) et vers les plugins (`plugin.ts`) |
+| `src/renderer` | Interface |
+
+L'interface est isolée (sandbox, aucune API Node, navigation bloquée). Les émulateurs sont lancés sans interpréteur de commandes : un nom de fichier ne peut pas injecter d'argument.
+
+Pour modifier la base, ajoutez une entrée à la fin de `MIGRATIONS` dans `database.ts`. Une copie de la base est faite avant chaque mise à niveau.
+
+`saves.ts` gère les copies : chaque fichier est comparé par empreinte SHA-256, l'empreinte de l'ensemble est gardée en base, et rien n'est restauré si l'une d'elles ne correspond plus.
+
+## Modding
+
+- `patches.ts` : un format de patch est une entrée de `FORMATS` (reconnaître, décrire, appliquer). `archive.ts` lit les ZIP et refuse les chemins qui sortent du dossier.
+- `mods.ts` : tout est vérifié avant la première écriture. Chaque fichier posé est noté en base **avant** d'être écrit, avec la copie de l'original ; un échec ou une coupure est annulé, au besoin au démarrage suivant.
+
+## Plugins
+
+Chaque plugin tourne dans son propre processus Chromium en bac à sable, sans Node.js, avec une session en mémoire dont le réseau est coupé. Il ne parle qu'à `PluginManager.dispatch`, où chaque autorisation est vérifiée. L'accord de l'utilisateur est lié à l'empreinte des fichiers, et ce sont ces fichiers, déjà en mémoire, qui sont exécutés.
+
+## Installateur
+
+Le modèle standard d'electron-builder vide tout le dossier d'installation à la désinstallation et à chaque mise à jour. `scripts/installer.nsh` le remplace par la liste exacte des fichiers du programme, écrite par `scripts/after-pack.mjs`. Ne retirez pas cette protection : RETRO HUB peut être installé dans le dossier qui contient les données. `npm run test:installer` la vérifie.
+
+## Publier une mise à jour
+
+Augmentez `version` dans `package.json`, écrivez `documentation/notes/<version>.txt`, lancez `scripts\build.cmd installer`, puis déposez ensemble `release\latest.json` et l'installateur à l'adresse choisie. L'installateur n'est pas signé : cela demande un certificat payant.
+
+## Ajouter une console sans recompiler
+
+`config/platforms/gamegear.json`, puis redémarrez :
+
+```json
+{ "id": "gamegear", "name": "Game Gear", "short": "GG", "maker": "Sega", "color": "#3f7fbf",
+  "extensions": ["gg"], "sharedExtensions": [], "folders": ["game gear"], "archives": true }
+```
+
+## Ajouter un modèle d'émulateur sans recompiler
+
+`config/emulators/exemple.json`. `executables` contient des expressions régulières :
+
+```json
+{ "id": "exemple", "name": "Exemple", "executables": ["^exemple\\.exe$"], "args": "{rom}", "platforms": ["gamegear"] }
+```
+
+## Ajouter un thème sans recompiler
+
+`config/themes/exemple.json`. Les couleurs absentes reprennent celles du thème par défaut :
+
+```json
+{ "id": "exemple", "name": "Exemple", "colors": { "bg": "#101010", "bar": "#202020", "card": "#181818", "raised": "#2c2c2c",
+  "line": "#3a3a3a", "text": "#f0f0f0", "muted": "#a8a8a8", "accent": "#ffb040", "solid": "#8a5a12" } }
+```
+
+## Feuille de route
+
+1. **Base fonctionnelle** : faite.
+2. **Personnalisation** : faite. Profils, sauvegardes, statistiques, thèmes, catégories, raccourcis.
+3. **Modding Studio** : faite. Patches, packs de fichiers, profils, dépendances, retour à l'original.
+4. **Extensions et optimisation** : faite. Plugins isolés, entretien de la base, mises à jour, installateur.

@@ -1,0 +1,2 @@
+Avec une image de fond, les boutons et les panneaux deviennent translucides.
+Chaque émulateur affiche l'image de ses consoles.
