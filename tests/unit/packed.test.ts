@@ -85,3 +85,21 @@ it('sur tout l’ordinateur, seuls les vrais jeux sont ajoutés, une seule fois'
   expect(await scanner.scanFound(found.games, [pc])).toMatchObject({ added: 0 })
   expect(paths()).toHaveLength(2)
 })
+
+it('un jeu déjà décompressé remplace son archive dans la bibliothèque, sans perdre ses informations', async () => {
+  const archive = pack(join(dir, 'dl', 'Jeu.7z'), { 'Jeu (Europe).3ds': n3ds() })
+  await scanner.scan([join(dir, 'dl')])
+  const { id } = library.games()[0]!
+  library.setFavorite(id, true)
+  // Même titre mais autre contenu : c'est un autre jeu.
+  put(join(dir, 'bureau', 'Jeu (USA).3ds'), n3ds())
+  put(join(dir, 'bureau', 'autre', 'Jeu (Europe).3ds'), Buffer.concat([n3ds(), Buffer.alloc(8)]))
+  expect(await scanner.scan([join(dir, 'bureau')])).toMatchObject({ added: 2, relinked: 0 })
+  expect(library.game(id).path).toBe(archive)
+
+  const plain = put(join(dir, 'pc', 'Jeu (Europe).3ds'), n3ds())
+  expect(await scanner.scanFound([plain, archive], [dir])).toMatchObject({ added: 0, relinked: 1 })
+  expect(library.game(id)).toMatchObject({ path: plain, favorite: true, missing: false })
+  expect(existsSync(archive)).toBe(true)
+  expect(await scanner.scan([join(dir, 'dl'), join(dir, 'pc')])).toMatchObject({ added: 0, relinked: 0 })
+})

@@ -1,0 +1,1 @@
+Quand un jeu compressé existe aussi déjà décompressé, RETRO HUB utilise cette copie au lieu d'en créer une seconde.

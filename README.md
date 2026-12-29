@@ -10,7 +10,7 @@ Téléchargez `RETRO-HUB-Setup-….exe` dans la [dernière version](https://gith
 
 Utilisez le raccourci **RETRO HUB** du Bureau, ou double-cliquez sur `RETRO HUB.exe` dans ce dossier. `Lancer RETRO HUB.cmd` ouvre la dernière version compilée dans `release`.
 
-Pour un autre PC : `release\RETRO-HUB-Setup-4.7.0.exe`. Windows signale un éditeur inconnu, car l'installateur n'est pas signé. Désinstaller retire seulement les fichiers du programme : jeux, sauvegardes, base et réglages restent.
+Pour un autre PC : `release\RETRO-HUB-Setup-4.7.1.exe`. Windows signale un éditeur inconnu, car l'installateur n'est pas signé. Désinstaller retire seulement les fichiers du programme : jeux, sauvegardes, base et réglages restent.
 
 | Besoin | Commande |
 | --- | --- |

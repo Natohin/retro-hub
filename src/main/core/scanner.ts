@@ -167,6 +167,20 @@ export class Scanner {
     }
     const nameOf = (path: string): string => basename(path, extname(path))
     for (const game of known.values()) if (!game.missing) remember(game.platformId, nameOf(game.path), game.title, isArchive(game.path))
+    /** Jeux de la bibliothèque encore enfermés dans une archive, reconnus au nom et à la taille exacte de leur contenu. */
+    let packedGames: Map<string, GameFile> | null = null
+    const contentKey = (platformId: string | null, name: string, size: number): string => `${platformId}|${plain(name)}|${size}`
+    const findPacked = async (): Promise<Map<string, GameFile>> => {
+      const found = new Map<string, GameFile>()
+      for (const game of this.library.gameFiles()) {
+        if (game.missing || !isArchive(game.path)) continue
+        try {
+          const { packed } = await this.detector.detect(game.path)
+          if (packed) found.set(contentKey(game.platformId, nameOf(basename(packed.name)), packed.size), game)
+        } catch { /* archive illisible : elle reste telle quelle */ }
+      }
+      return found
+    }
     let batch: NewGame[] = []
     const flush = (): void => {
       this.library.transaction(() => batch.forEach((game) => this.library.addGame(game)))
@@ -202,6 +216,21 @@ export class Scanner {
         if (!recognized && !keepUnrecognized) { result.unrecognized++; continue }
         const name = nameOf(packed ? basename(packed.name) : path)
         const parsed = parseTitle(name)
+        if (!isArchive(path)) {
+          packedGames ??= await findPacked()
+          const content = contentKey(platformId, name, size)
+          const twin = packedGames.get(content)
+          if (twin) {
+            // Même jeu, déjà décompressé : inutile de sortir une seconde copie de l'archive.
+            this.library.replaceFile(twin.id, path, size)
+            packedGames.delete(content)
+            known.delete(twin.path.toLowerCase())
+            known.set(key, { ...twin, path, size })
+            remember(platformId, name, twin.title, false)
+            result.relinked++
+            continue
+          }
+        }
         if ((anywhere || packed) && !keepUnrecognized && (twins.has(`${platformId}|${plain(name)}`) || twins.has(`${platformId}|titre|${plain(parsed.title)}`))) { result.known++; continue }
         remember(platformId, name, parsed.title, isArchive(path))
         batch.push({
