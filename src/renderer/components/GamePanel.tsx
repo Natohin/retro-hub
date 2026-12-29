@@ -8,6 +8,8 @@ import { Cover } from './GameCard'
 export function GamePanel({ game }: { game: Game }): ReactNode {
   const { select, edit, openSaves, play, call, platform, platformName, hasEmulator, data, go } = useStore()
   const running = data.runningGameIds.includes(game.id)
+  const preparing = data.preparing?.gameId === game.id ? data.preparing : null
+  const zipped = /\.(7z|rar)$/i.test(game.path) || (/\.zip$/i.test(game.path) && platform(game.platformId)?.archives === false)
   const facts = [platformName(game.platformId), game.year, game.publisher, game.genre, game.region].filter(Boolean)
   return (
     <section className="panel" aria-label="Jeu sélectionné" style={{ '--tint': platform(game.platformId)?.color ?? '#5a677f' } as CSSProperties}>
@@ -15,11 +17,11 @@ export function GamePanel({ game }: { game: Game }): ReactNode {
       <div className="panel-text">
         <h1>{game.title}</h1>
         <p className="facts">{facts.join('  ·  ')}</p>
-        <p className="description">{game.description || 'Pas encore de description. Ajoutez-la dans les paramètres du jeu.'}</p>
+        <p className="description">{zipped ? 'Jeu compressé : il sera préparé tout seul au premier lancement. ' : ''}{game.description || 'Pas encore de description. Ajoutez-la dans les paramètres du jeu.'}</p>
         <div className="actions">
           {game.missing ? <span className="warning">Fichier introuvable. Lancez un scan si vous l’avez déplacé.</span>
             : game.platformId === null ? <button className="button primary" onClick={() => edit(game.id)}>Choisir la console</button>
-              : hasEmulator(game) ? <button className="button primary" disabled={running} onClick={() => play(game)}><Play size={17} fill="currentColor" />{running ? 'En cours' : 'Jouer'}</button>
+              : hasEmulator(game) ? <button className="button primary" disabled={running} onClick={() => play(game)}><Play size={17} fill="currentColor" />{preparing ? `Préparation${preparing.percent === null ? '…' : ` ${preparing.percent} %`}` : running ? 'En cours' : 'Jouer'}</button>
                 : <button className="button primary" onClick={() => go('emulators')}>Configurer un émulateur</button>}
           <button className={`button${game.favorite ? ' is-on' : ''}`} aria-pressed={game.favorite} onClick={() => void call('setFavorite', game.id, !game.favorite)}>
             <Star size={17} fill={game.favorite ? 'currentColor' : 'none'} />Favori

@@ -3,13 +3,16 @@ import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, isAbsolute } from 'node:path'
 import type { ScanProgress, ScanResult } from '@shared/types'
 import type { GameFile, Library, NewGame } from './database'
-import { coverCandidates, sheetReferences, type Detector } from './detect'
+import { ARCHIVES, coverCandidates, extOf, sheetReferences, type Detector } from './detect'
+import { PARTIAL } from './packed'
 import { parseTitle } from './title'
 
 /** Dossiers qui contiennent des fichiers système, jamais des jeux. */
 const SKIPPED_DIRECTORIES = new Set(['bios', 'system volume information', '$recycle.bin', 'node_modules'])
 const BATCH = 100
 
+const plain = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
+const isArchive = (path: string): boolean => ARCHIVES.has(extOf(path))
 const emptyResult = (): ScanResult => ({ added: 0, relinked: 0, known: 0, unrecognized: 0, missing: 0, errors: [], cancelled: false })
 const isInside = (folder: string, path: string): boolean => {
   const inside = relative(folder, path)
@@ -83,6 +86,17 @@ export class Scanner {
     })
   }
 
+  /** Fichiers trouvés par la recherche sur tout l'ordinateur. Un jeu déjà connu ailleurs n'est pas ajouté en double. */
+  async scanFound(paths: string[], roots: string[]): Promise<ScanResult> {
+    return this.exclusive(async (result) => {
+      this.report({ seen: paths.length })
+      const references = new Set<string>()
+      for (const path of paths) try { for (const r of await sheetReferences(path)) references.add(r.toLowerCase()) } catch { /* feuille illisible */ }
+      this.updateMissing(roots, result)
+      await this.register(paths.filter((path) => !references.has(path.toLowerCase())), false, result, true)
+    })
+  }
+
   private async exclusive(work: (result: ScanResult) => Promise<void>): Promise<ScanResult> {
     const result = emptyResult()
     this.cancelled = false
@@ -117,7 +131,7 @@ export class Scanner {
       const path = join(folder, entry.name)
       // Les liens symboliques sont ignorés : ils peuvent former des boucles.
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRECTORIES.has(entry.name.toLowerCase()) && !this.excluded.some((e) => e.toLowerCase() === path.toLowerCase())) await this.walk(path, files, result)
+        if (!SKIPPED_DIRECTORIES.has(entry.name.toLowerCase()) && !entry.name.endsWith(PARTIAL) && !this.excluded.some((e) => e.toLowerCase() === path.toLowerCase())) await this.walk(path, files, result)
       } else if (entry.isFile() && this.detector.isCandidate(path)) {
         candidates.push(path)
         try {
@@ -140,11 +154,19 @@ export class Scanner {
     })
   }
 
-  private async register(paths: string[], keepUnrecognized: boolean, result: ScanResult): Promise<void> {
+  private async register(paths: string[], keepUnrecognized: boolean, result: ScanResult, anywhere = false): Promise<void> {
     const known = new Map(this.library.gameFiles().map((game) => [game.path.toLowerCase(), game]))
     const ignored = new Set(this.library.ignored().map((path) => path.toLowerCase()))
     const lost = [...known.values()].filter((game) => game.missing)
     const exists = folderIndex()
+    /** Le même jeu, reconnu à son nom complet ; pour une archive dont le contenu n'est pas noté, à son titre. */
+    const twins = new Set<string>()
+    const remember = (platformId: string | null, name: string, title: string, archive: boolean): void => {
+      twins.add(`${platformId}|${plain(name)}`)
+      if (archive) twins.add(`${platformId}|titre|${plain(title)}`)
+    }
+    const nameOf = (path: string): string => basename(path, extname(path))
+    for (const game of known.values()) if (!game.missing) remember(game.platformId, nameOf(game.path), game.title, isArchive(game.path))
     let batch: NewGame[] = []
     const flush = (): void => {
       this.library.transaction(() => batch.forEach((game) => this.library.addGame(game)))
@@ -152,7 +174,8 @@ export class Scanner {
       batch = []
       this.report({ added: result.added })
     }
-    for (const path of paths) {
+    // Les archives en dernier : si le jeu est aussi présent décompressé, c'est lui qui compte.
+    for (const path of [...paths].sort((a, b) => Number(isArchive(a)) - Number(isArchive(b)))) {
       if (this.cancelled) break
       const key = path.toLowerCase()
       const existing = known.get(key)
@@ -163,7 +186,9 @@ export class Scanner {
       }
       if (ignored.has(key)) continue
       try {
-        const { size } = await stat(path)
+        const { size, blocks } = await stat(path)
+        // Fichier resté dans le nuage : le lire le téléchargerait.
+        if (anywhere && size > 1e6 && blocks === 0) continue
         const moved = this.takeMoved(lost, path, size)
         if (moved) {
           this.library.movePath(moved.id, path)
@@ -173,13 +198,17 @@ export class Scanner {
           result.missing = Math.max(0, result.missing - 1)
           continue
         }
-        const { platformId, recognized } = await this.detector.detect(path)
+        const { platformId, recognized, packed } = await (anywhere ? this.detector.detectAnywhere(path) : this.detector.detect(path))
         if (!recognized && !keepUnrecognized) { result.unrecognized++; continue }
+        const name = nameOf(packed ? basename(packed.name) : path)
+        const parsed = parseTitle(name)
+        if ((anywhere || packed) && !keepUnrecognized && (twins.has(`${platformId}|${plain(name)}`) || twins.has(`${platformId}|titre|${plain(parsed.title)}`))) { result.known++; continue }
+        remember(platformId, name, parsed.title, isArchive(path))
         batch.push({
-          path, size, platformId, ...parseTitle(basename(path, extname(path))),
+          path, size, platformId, ...parsed,
           cover: coverCandidates(path).find(exists) ?? null
         })
-        known.set(key, { id: 0, path, size, missing: false })
+        known.set(key, { id: 0, path, size, missing: false, title: parsed.title, platformId })
         if (batch.length >= BATCH) flush()
       } catch (error) {
         result.errors.push(`Lecture impossible : ${path} (${(error as Error).message})`)

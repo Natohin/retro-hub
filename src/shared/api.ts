@@ -15,6 +15,8 @@ export interface RetroHubApi {
   /** Remplace un dossier surveillé déplacé et met à jour le chemin des jeux retrouvés. */
   relocateFolder(id: number): Promise<number | null>
   scanAll(): Promise<ScanResult>
+  /** Cherche jeux et émulateurs sur tous les disques. */
+  searchPc(): Promise<void>
   cancelScan(): Promise<void>
   updateGame(id: number, edit: GameEdit): Promise<true>
   setFavorite(id: number, favorite: boolean): Promise<void>
@@ -127,7 +129,7 @@ export type ApiMethod = keyof RetroHubApi
 
 const methods: Record<ApiMethod, true> = {
   snapshot: true, importFiles: true, importPaths: true, addFolder: true, removeFolder: true, relocateFolder: true,
-  scanAll: true, cancelScan: true, updateGame: true, setFavorite: true, removeGame: true, clearIgnored: true,
+  scanAll: true, searchPc: true, cancelScan: true, updateGame: true, setFavorite: true, removeGame: true, clearIgnored: true,
   chooseCover: true, clearCover: true, findCovers: true, addEmulatorFolder: true, removeEmulatorFolder: true, revealGame: true, play: true, pickEmulator: true, detectEmulators: true,
   pickCore: true, saveEmulator: true, deleteEmulator: true, testEmulator: true, openEmulator: true,
   updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,

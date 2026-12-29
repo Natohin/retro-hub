@@ -47,3 +47,8 @@ it.each([
   ['Legend of Test, The (USA) (En,Fr) [!]', 'The Legend of Test', 'US'], ['Jeu_de_Test (Europe)', 'Jeu de Test', 'EU'],
   ['Aventure (France) (Disc 2)', 'Aventure (disque 2)', 'FR'], ['(USA)', '(USA)', 'US'], ['Simple', 'Simple', '']
 ])('titre de « %s »', (name, title, region) => { expect(parseTitle(name)).toEqual({ title, region }) })
+
+it('retire le + placé entre deux étiquettes, garde celui du titre', () => {
+  expect(parseTitle('Jeu [0100] + (v2 UPD) (switch)').title).toBe('Jeu')
+  expect(parseTitle('Jeu + (USA)').title).toBe('Jeu +')
+})

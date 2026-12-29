@@ -14,7 +14,7 @@ export function parseTitle(baseName: string): { title: string; region: string } 
     if (found.length) { region = found.slice(0, 2).join(' '); break }
   }
   const disc = tags.map((t) => /^(?:disc|disk|disque|cd)\s*(\d+)/i.exec(t)?.[1]).find(Boolean)
-  let title = baseName.replace(/[([][^)\]]*[)\]]/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
+  let title = baseName.replace(/([)\]])\s*\+\s*(?=[([])/g, '$1').replace(/[([][^)\]]*[)\]]/g, ' ').replace(/_/g, ' ').replace(/\s+/g, ' ').trim()
   const article = /^(.+?), (The|A|An|Les|Le|La|Der|Die|Das)\b(.*)$/i.exec(title)
   if (article) title = `${article[2]} ${article[1]}${article[3]}`
   if (!title) title = baseName

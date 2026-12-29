@@ -65,6 +65,7 @@ function General(): ReactNode {
       </section>
       <section className="shelf">
         <SectionBar icon={<Sparkles size={18} />} title="Automatismes">
+          <button className="button small" disabled={data.searchingPc || scan.running} onClick={() => void call('searchPc')}><RefreshCw size={15} />{data.searchingPc ? 'Recherche…' : 'Chercher sur l’ordinateur'}</button>
           <button className="button small" disabled={!settings.autoCovers || searching} onClick={async () => {
             setSearching(true)
             const found = await call('findCovers', null)
@@ -72,6 +73,7 @@ function General(): ReactNode {
             if (found !== undefined) toast({ kind: 'info', text: found ? `${found} jaquette(s) ajoutée(s).` : 'Aucune nouvelle jaquette trouvée.' })
           }}><Image size={15} />{searching ? 'Recherche…' : 'Chercher les jaquettes manquantes'}</button></SectionBar>
         <Option title="Ajouter seuls les nouveaux jeux et émulateurs" hint="Dès qu’ils apparaissent dans un dossier surveillé. Aucun programme n’est lancé."><input type="checkbox" checked={settings.autoAdd} onChange={(e) => void call('updateSettings', { autoAdd: e.target.checked })} /></Option>
+        <Option title="Chercher sur tout l’ordinateur au démarrage" hint="Jeux et émulateurs, sur tous les disques, où qu’ils soient. Rien n’est déplacé ni envoyé sur internet."><input type="checkbox" checked={settings.searchPc} onChange={(e) => void call('updateSettings', { searchPc: e.target.checked })} /></Option>
         {!settings.autoAdd && <Option title="Scanner les dossiers au démarrage"><input type="checkbox" checked={settings.scanOnStart} onChange={(e) => void call('updateSettings', { scanOnStart: e.target.checked })} /></Option>}
         <Option title="Chercher les jaquettes sur internet" hint="Base publique libretro-thumbnails. Seuls la console et le nom de l’image demandée lui sont envoyés."><input type="checkbox" checked={settings.autoCovers} onChange={(e) => void call('updateSettings', { autoCovers: e.target.checked })} /></Option>
       </section>

@@ -39,6 +39,7 @@ function Menu({ label, icon, badge, className = '', children }: {
 
 export function TopBar(): ReactNode {
   const { profile, setSettingsTab, data, scan, page, go, filters, setFilters, sort, setSort, call, reportScan } = useStore()
+  const { preparing } = data
   const onLibrary = LIBRARY_PAGES.includes(page)
   // Chercher, filtrer ou trier depuis une autre page ouvre la bibliothèque.
   const narrow = (patch: Partial<typeof filters>): void => (onLibrary ? setFilters(patch) : go('library', patch))
@@ -74,6 +75,8 @@ export function TopBar(): ReactNode {
         <option value="year">Année</option><option value="time">Temps de jeu</option>
       </select>
       <div className="drag" />
+      {preparing ? <div className="scan" role="status"><RefreshCw size={15} className="spin" /><span>Préparation du jeu{preparing.percent === null ? '…' : ` : ${preparing.percent} %`}</span></div>
+        : data.searchingPc && !scan.running && <div className="scan" role="status"><RefreshCw size={15} className="spin" /><span>Recherche sur l’ordinateur…</span></div>}
       {scan.running && <div className="scan" role="status"><RefreshCw size={15} className="spin" /><span>Scan : {scan.seen} fichiers, {scan.added} ajoutés</span>
         <button className="icon-button" aria-label="Arrêter le scan" onClick={() => void call('cancelScan')}><X size={15} /></button></div>}
       <Menu label="Ajouter des jeux" className="accent" icon={<Plus size={19} />}>{(close) => <div className="choices">

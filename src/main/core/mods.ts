@@ -12,7 +12,7 @@ import { applyPatch, createBps, hex, inspectPatch, MAX_ROM, PATCH_EXTENSIONS } f
 
 const MANIFEST = 'retrohub-mod.json'
 /** Feuilles et archives : le patch vise un fichier interne que l'on ne peut pas désigner sans ambiguïté. */
-const UNPATCHABLE = new Set(['cue', 'gdi', 'm3u', '7z', 'chd', 'cso', 'rvz', 'gcz', 'wia', 'wbfs', 'ciso'])
+const UNPATCHABLE = new Set(['cue', 'gdi', 'm3u', '7z', 'rar', 'chd', 'cso', 'rvz', 'gcz', 'wia', 'wbfs', 'ciso'])
 const EXECUTABLES = /\.(exe|dll|com|scr|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|msi|msp|lnk|url|reg|jar|cpl|sys|pif)$/i
 const DOCUMENTS = /\.(txt|md|nfo|diz|html?|pdf|png|jpe?g|gif|url)$/i
 

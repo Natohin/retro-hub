@@ -129,7 +129,7 @@ export interface BackupRow {
 }
 
 export interface NewGame { path: string; title: string; region: string; platformId: string | null; cover: string | null; size: number }
-export interface GameFile { id: number; path: string; size: number; missing: boolean }
+export interface GameFile { id: number; path: string; size: number; missing: boolean; title: string; platformId: string | null }
 
 type Row = Record<string, SQLInputValue>
 
@@ -227,8 +227,8 @@ export class Library {
     return Library.toGame(row)
   }
   gameFiles(): GameFile[] {
-    return this.all('SELECT id, path, size, missing FROM games').map((r) => ({
-      id: Number(r.id), path: String(r.path), size: Number(r.size), missing: r.missing === 1
+    return this.all('SELECT id, path, size, missing, title, platform_id FROM games').map((r) => ({
+      id: Number(r.id), path: String(r.path), size: Number(r.size), missing: r.missing === 1, title: String(r.title), platformId: r.platform_id as string | null
     }))
   }
   addGame(game: NewGame): void {
@@ -247,6 +247,8 @@ export class Library {
   }
   setMissing(id: number, missing: boolean): void { this.run('UPDATE games SET missing = ? WHERE id = ?', missing ? 1 : 0, id) }
   movePath(id: number, path: string): void { this.run('UPDATE games SET path = ?, missing = 0 WHERE id = ?', path, id) }
+  /** Le jeu a été sorti de son archive. */
+  replaceFile(id: number, path: string, size: number): void { this.run('UPDATE games SET path = ?, size = ?, missing = 0 WHERE id = ?', path, size, id) }
   cover(id: number): string | null {
     return (this.all('SELECT cover FROM games WHERE id = ?', id)[0]?.cover as string | null | undefined) ?? null
   }

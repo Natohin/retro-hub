@@ -3,7 +3,7 @@
     "target": "ES2023", "lib": ["ES2024", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler",
     "jsx": "react-jsx", "strict": true, "noUnusedLocals": true, "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true, "skipLibCheck": true, "resolveJsonModule": true,
-    "types": ["node", "vite/client"], "paths": { "@shared/*": ["./src/shared/*"] }
+    "types": ["node", "vite/client", "electron-vite/node"], "paths": { "@shared/*": ["./src/shared/*"] }
   },
   "include": ["src", "tests/unit", "*.config.ts"]
 }

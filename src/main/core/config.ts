@@ -23,7 +23,7 @@ export const OFFICIAL_UPDATES = 'https://github.com/Natohin/retro-hub/releases/l
 
 const DEFAULTS: Settings = {
   gamesDir: 'games', savesDir: 'saves', activeProfile: 1, autoBackup: true, keepBackups: 10, scanOnStart: false, minimizeOnLaunch: false,
-  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, emulatorDirs: [], ignoredEmulators: []
+  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, searchPc: true, emulatorDirs: [], ignoredEmulators: []
 }
 
 export class Config {
@@ -60,6 +60,7 @@ export class Config {
       checkUpdates: isText(stored?.updateSource) ? flag(stored.checkUpdates, DEFAULTS.checkUpdates) : DEFAULTS.checkUpdates,
       autoAdd: flag(stored?.autoAdd, DEFAULTS.autoAdd),
       autoCovers: flag(stored?.autoCovers, DEFAULTS.autoCovers),
+      searchPc: flag(stored?.searchPc, DEFAULTS.searchPc),
       emulatorDirs: texts(stored?.emulatorDirs),
       ignoredEmulators: texts(stored?.ignoredEmulators)
     }

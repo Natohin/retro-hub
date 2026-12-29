@@ -14,6 +14,7 @@ import { ARCHIVES, Detector } from './core/detect'
 import { UserError } from './core/errors'
 import { Launcher } from './core/launcher'
 import { ModManager } from './core/mods'
+import { Unpacker } from './core/packed'
 import { PluginManager } from './core/plugins'
 import { SaveManager } from './core/saves'
 import { Scanner } from './core/scanner'
@@ -127,6 +128,7 @@ async function main(home: string): Promise<void> {
   }
   const saves: SaveManager = new SaveManager(library, () => config.get(), gameExtensions, isRunning, (id) => mods.buildDirs(id))
   const plugins = new PluginManager(library, join(home, 'plugins'), new SandboxHost(join(here, '../preload/plugin.cjs')), platforms, changed, (path) => shell.trashItem(path))
+  const unpacker = new Unpacker(library, platforms, () => config.get().gamesDir, detector.pickPacked, changed)
   const launcher: Launcher = new Launcher(library, platforms, changed, (gameId) => {
     plugins.emitGame('game-finished', gameId)
     if (config.get().minimizeOnLaunch && window?.isMinimized()) window.restore()
@@ -136,9 +138,13 @@ async function main(home: string): Promise<void> {
       log('Copie automatique', error)
       library.notify('error', 'Copie automatique impossible', error.message)
     }).finally(changed)
-  }, (game) => mods.launchPath(game))
+  }, async (game) => {
+    // Une copie modifiée par un mod est déjà prête à l'emploi.
+    const path = await mods.launchPath(game)
+    return path === game.path ? unpacker.ready(game) : path
+  })
   const handlers = createHandlers({
-    home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, saves, mods, plugins, platforms, presets, changed, themes,
+    home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, unpacker, gameExtensions, saves, mods, plugins, platforms, presets, changed, themes,
     window: () => window ?? BrowserWindow.getAllWindows()[0]!
   })
 
@@ -170,11 +176,12 @@ async function main(home: string): Promise<void> {
   window = createWindow()
   applyTheme()
   window.webContents.once('did-finish-load', () => {
-    const { autoAdd, scanOnStart } = config.get()
+    const { autoAdd, scanOnStart, searchPc } = config.get()
     followFolders()
     if (autoAdd) handlers.addEmulators().catch(background('Recherche des émulateurs'))
     // Rattrape ce qui a changé pendant que RETRO HUB était fermé.
-    if (autoAdd || scanOnStart) handlers.scanFolders().catch(background('Scan au démarrage'))
+    const scanned = autoAdd || scanOnStart ? handlers.scanFolders().catch(background('Scan au démarrage')) : Promise.resolve()
+    if (searchPc) void scanned.then(() => handlers.searchPc()).catch(background('Recherche sur l’ordinateur'))
   })
   window.webContents.once('did-finish-load', () => {
     plugins.startAccepted().catch((error) => log('Plugins', error))
@@ -189,6 +196,7 @@ async function main(home: string): Promise<void> {
     emulatorWatcher.close()
     scanner.cancel()
     launcher.dispose()
+    unpacker.dispose()
     plugins.stopAll()
     library.close()
   })

@@ -68,14 +68,16 @@ export class Launcher {
     this.running.set(gameId, { finish: () => {} })
     let child: ChildProcess
     let plan: LaunchPlan
+    let rom: string
     try {
-      plan = this.plan(gameId, await this.romFor(game))
+      rom = await this.romFor(game)
+      plan = this.plan(gameId, rom)
       child = await start(plan.exe, plan.args)
     } catch (error) {
       this.running.delete(gameId)
       throw error
     }
-    if (game.platformId === '3ds' && (await read3dsHeader(game.path))?.encrypted) {
+    if (game.platformId === '3ds' && (await read3dsHeader(rom))?.encrypted) {
       this.library.notify('info', `« ${game.title} » est chiffré`,
         `Si ${plan.emulatorName} reste sur un écran vide, c’est qu’il ne peut pas lire cette copie. Le lancement lui-même a fonctionné.`)
     }

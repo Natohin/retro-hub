@@ -29,7 +29,7 @@ try {
   const source = join(work, 'source')
   put(join(source, 'latest.json'), JSON.stringify({ version: '99.0.0', file: 'Setup.exe', size: statSync(setup).size, sha256: createHash('sha256').update(readFileSync(setup)).digest('hex'), notes: 'Essai' }))
   copyFileSync(setup, join(source, 'Setup.exe'))
-  put(join(target, 'config', 'retrohub.json'), JSON.stringify({ autoAdd: false, autoCovers: false, updateSource: source, checkUpdates: true }))
+  put(join(target, 'config', 'retrohub.json'), JSON.stringify({ autoAdd: false, autoCovers: false, searchPc: false, updateSource: source, checkUpdates: true }))
   put(join(target, 'games', 'a-moi.txt'), 'a-moi')
   assert.equal(spawnSync(setup, ['/S', '/currentuser', `/D=${target}`], { windowsVerbatimArguments: true }).status, 0)
   const before = statSync(exe).ctimeMs

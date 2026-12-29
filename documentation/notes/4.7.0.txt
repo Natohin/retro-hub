@@ -1,0 +1,3 @@
+Au démarrage, RETRO HUB cherche les jeux et les émulateurs sur tous les disques de l'ordinateur, où qu'ils soient. Réglage : Paramètres, Automatismes.
+Les jeux compressés (.zip, .7z, .rar) apparaissent dans la bibliothèque et sont décompressés au premier lancement. L'archive d'origine n'est pas modifiée.
+Un jeu présent en plusieurs exemplaires n'est ajouté qu'une fois.

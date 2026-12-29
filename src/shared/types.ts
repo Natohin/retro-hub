@@ -149,11 +149,13 @@ export interface Settings {
   autoAdd: boolean
   /** Cherche les jaquettes manquantes sur internet. */
   autoCovers: boolean
+  /** Cherche jeux et émulateurs sur tous les disques au démarrage. */
+  searchPc: boolean
   emulatorDirs: string[]
   /** Émulateurs supprimés par l'utilisateur : ils ne reviennent pas seuls. */
   ignoredEmulators: string[]
 }
-export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers'>>
+export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>>
 
 /** Préférences propres à un profil. */
 export interface Prefs {
@@ -281,6 +283,10 @@ export interface Snapshot {
   categories: Category[]
   themes: Theme[]
   scan: ScanProgress
+  /** Recherche en cours sur tout l'ordinateur. */
+  searchingPc: boolean
+  /** Jeu en cours de décompression ; pourcentage inconnu au début. */
+  preparing: { gameId: number; percent: number | null } | null
   runningGameIds: number[]
 }
 

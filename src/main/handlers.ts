@@ -7,13 +7,15 @@ import { app, dialog, nativeImage, shell, type BrowserWindow, type OpenDialogOpt
 import type { RetroHubApi } from '@shared/api'
 import { cleanPrefs, isUsableShortcut } from '@shared/prefs'
 import { COLOR_LABELS, isColor } from '@shared/themes'
-import type { Game, ModRequirement, ThemeColors, Theme, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
+import type { Game, ModRequirement, ThemeColors, Theme, EmulatorCandidate, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
 import { checkTemplate, needsCore } from './core/args'
 import { OFFICIAL_UPDATES, type Config } from './core/config'
 import type { CoverFinder } from './core/covers'
 import type { Library } from './core/database'
+import { listDisks, searchDisks } from './core/disks'
 import { checkEmulator, findEmulators, matchPreset, suggestSaveDirs } from './core/emulators'
 import { slug, type ModManager } from './core/mods'
+import type { Unpacker } from './core/packed'
 import { PATCH_EXTENSIONS } from './core/patches'
 import type { PluginManager } from './core/plugins'
 import { checkSource, downloadUpdate, findUpdate, isIntact } from './core/updates'
@@ -30,6 +32,8 @@ export interface Services {
   scanner: Scanner
   covers: CoverFinder
   launcher: Launcher
+  unpacker: Unpacker
+  gameExtensions: Set<string>
   saves: SaveManager
   mods: ModManager
   plugins: PluginManager
@@ -122,15 +126,17 @@ export function createHandlers(s: Services): RetroHubApi & Background {
   // ─── Émulateurs trouvés seuls ────────────────────────────
   const emulatorFolders = (): string[] => [join(s.home, 'emulators'), ...config.get().emulatorDirs]
   const mentioned = new Set<string>()
-  const addEmulators = async (folders = emulatorFolders()): Promise<number> => {
+  const addEmulators = async (folders = emulatorFolders()): Promise<number> =>
+    registerEmulators((await Promise.all(folders.map((folder) => findEmulators(folder, presets)))).flat())
+  const registerEmulators = async (candidates: EmulatorCandidate[]): Promise<number> => {
     const added: string[] = []
-    for (const candidate of (await Promise.all(folders.map((folder) => findEmulators(folder, presets)))).flat()) {
+    for (const candidate of candidates) {
       const key = candidate.exePath.toLowerCase()
       const existing = library.emulators()
       if (existing.some((e) => e.exePath.toLowerCase() === key) || config.get().ignoredEmulators.some((path) => path.toLowerCase() === key)) continue
       const consoles = candidate.platforms.filter((id) => platforms.some((p) => p.id === id))
       if (needsCore(candidate.args) || consoles.length === 0) {
-        if (!mentioned.has(key)) library.notify('info', `${candidate.name} détecté`, 'Ouvrez Émulateurs pour choisir ses cœurs et terminer sa configuration.')
+        if (!mentioned.has(key) && !library.notifications().some((n) => n.title === `${candidate.name} détecté`)) library.notify('info', `${candidate.name} détecté`, 'Ouvrez Émulateurs pour choisir ses cœurs et terminer sa configuration.')
         mentioned.add(key)
         continue
       }
@@ -143,6 +149,35 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     if (added.length) library.notify('success', 'Émulateur ajouté', added.join(', '))
     s.changed()
     return added.length
+  }
+
+  // ─── Recherche sur tout l'ordinateur ─────────────────────
+  let searchingPc = false
+  const searchPc = async (): Promise<void> => {
+    if (searchingPc) return
+    searchingPc = true
+    s.changed()
+    try {
+      const roots = await listDisks()
+      const found = await searchDisks({
+        roots, excluded: [s.home, config.get().savesDir], extensions: [...s.gameExtensions], programs: presets.flatMap((p) => p.executables)
+      })
+      while (scanner.progress.running) await new Promise((done) => setTimeout(done, 300))
+      await report(scanner.scanFound(found.games, roots), true)
+      await registerEmulators(await withoutCopies(found.programs))
+    } finally { searchingPc = false; s.changed() }
+  }
+  /** Même programme copié à plusieurs endroits : le premier suffit. */
+  const withoutCopies = async (paths: string[]): Promise<EmulatorCandidate[]> => {
+    const print = async (path: string): Promise<string> => { try { return `${basename(path).toLowerCase()}|${(await stat(path)).size}` } catch { return path } }
+    const taken = new Set(await Promise.all([...library.emulators().map((e) => e.exePath), ...config.get().ignoredEmulators].map(print)))
+    const kept: EmulatorCandidate[] = []
+    for (const path of paths) {
+      const key = await print(path)
+      if (!taken.has(key)) kept.push(matchPreset(path, presets))
+      taken.add(key)
+    }
+    return kept
   }
 
   const platformId = (value: unknown): string =>
@@ -219,12 +254,12 @@ export function createHandlers(s: Services): RetroHubApi & Background {
         version: app.getVersion(), home: s.home, platforms, games: library.games(), emulators: library.emulators(), folders: library.folders(),
         ignoredCount: library.ignored().length, notifications: library.notifications(), settings: config.get(),
         moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), update: update?.info ?? null, profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
-        scan: scanner.progress, runningGameIds: launcher.runningIds()
+        scan: scanner.progress, searchingPc, preparing: s.unpacker.current, runningGameIds: launcher.runningIds()
       }
     },
     async importFiles() {
       guardScan()
-      const extensions = [...new Set(platforms.flatMap((p) => [...p.extensions, ...p.sharedExtensions])), 'zip', '7z']
+      const extensions = [...new Set(platforms.flatMap((p) => [...p.extensions, ...p.sharedExtensions])), 'zip', '7z', 'rar']
       const files = await pick({
         title: 'Ajouter des jeux', defaultPath: config.get().gamesDir, properties: ['openFile', 'multiSelections'],
         filters: [{ name: 'Jeux', extensions }]
@@ -254,6 +289,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       return moved
     },
     async scanAll() { guardScan(); return scanEverything() },
+    async searchPc() { await searchPc() },
     async cancelScan() { scanner.cancel() },
 
     async updateGame(id, edit: GameEdit) {
@@ -355,7 +391,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     },
 
     async updateSettings(patch) {
-      for (const key of ['autoBackup', 'scanOnStart', 'minimizeOnLaunch', 'checkUpdates', 'autoAdd', 'autoCovers'] as const) {
+      for (const key of ['autoBackup', 'scanOnStart', 'minimizeOnLaunch', 'checkUpdates', 'autoAdd', 'autoCovers', 'searchPc'] as const) {
         if (patch[key] !== undefined) config.update({ [key]: patch[key] === true })
       }
       if (patch.keepBackups !== undefined) config.update({ keepBackups: Math.min(100, Math.max(1, integer(patch.keepBackups))) })
