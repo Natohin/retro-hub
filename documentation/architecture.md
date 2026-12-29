@@ -33,7 +33,7 @@ Le modèle standard d'electron-builder vide tout le dossier d'installation à la
 
 ## Publier une mise à jour
 
-Augmentez `version` dans `package.json`, écrivez `documentation/notes/<version>.txt`, lancez `scripts\build.cmd installer`, puis déposez ensemble `release\latest.json` et l'installateur à l'adresse choisie. L'installateur n'est pas signé : cela demande un certificat payant.
+Augmentez `version` dans `package.json`, écrivez `documentation/notes/<version>.txt`, lancez `scripts\build.cmd installer`, faites passer les tests, puis lancez `npm run publier` : le code et une « release » contenant l'installateur et `latest.json` partent sur GitHub, où RETRO HUB cherche ses mises à jour. `npm run test:update` vérifie le remplacement réel. L'installateur n'est pas signé : cela demande un certificat payant.
 
 ## Ajouter une console sans recompiler
 

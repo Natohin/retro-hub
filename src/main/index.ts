@@ -178,9 +178,7 @@ async function main(home: string): Promise<void> {
   })
   window.webContents.once('did-finish-load', () => {
     plugins.startAccepted().catch((error) => log('Plugins', error))
-    if (config.get().checkUpdates && config.get().updateSource) handlers.checkUpdate().then((found) => {
-      if (found) { library.notify('info', `RETRO HUB ${found.version} est disponible`, 'Ouvrez Paramètres, puis Maintenance.'); changed() }
-    }).catch((error) => log('Recherche de mise à jour', error))
+    if (config.get().checkUpdates && config.get().updateSource) handlers.checkUpdate().catch((error) => log('Recherche de mise à jour', error))
   })
   app.on('second-instance', () => {
     if (window?.isMinimized()) window.restore()

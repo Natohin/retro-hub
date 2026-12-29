@@ -271,6 +271,8 @@ export interface Snapshot {
   folders: ScanFolder[]
   ignoredCount: number
   notifications: Notification[]
+  /** Version plus récente trouvée, à proposer. */
+  update: UpdateInfo | null
   /** Jeux dont un profil de mods est appliqué. */
   moddedGameIds: number[]
   modCounts: Record<number, number>

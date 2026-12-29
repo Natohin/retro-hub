@@ -40,9 +40,10 @@ function Rail(): ReactNode {
 const GAME_PAGES: Page[] = ['home', 'library', 'favorites', 'recent']
 
 export function App(): ReactNode {
-  const { data, profile, prefs, preview, savesOf, edit, play, go, scan, page, selected: chosen, select, editing, toasts, toast, dismiss, viewFriend, call, reportScan } = useStore()
+  const { data, profile, prefs, preview, savesOf, edit, play, go, scan, page, selected: chosen, select, editing, toasts, toast, dismiss, viewFriend, settingsTab, setSettingsTab, call, reportScan } = useStore()
   const selected = GAME_PAGES.includes(page) ? chosen : null
   const [dropping, setDropping] = useState(false)
+  const [later, setLater] = useState(false)
 
   const colors = preview ?? (data.themes.find((t) => t.id === prefs.theme) ?? data.themes[0]!).colors
   useEffect(() => {
@@ -100,6 +101,8 @@ export function App(): ReactNode {
       <Rail />
       <TopBar />
       <main>
+        {data.update && !later && !(page === 'settings' && settingsTab === 'care') && <div className="banner" role="status"><span>RETRO HUB {data.update.version} est disponible.</span>
+          <div className="actions"><button className="button small" onClick={() => setLater(true)}>Plus tard</button><button className="button small primary" onClick={() => { setSettingsTab('care'); go('settings') }}>Voir et mettre à jour</button></div></div>}
         {selected && <GamePanel game={selected} />}
         <div className="page" key={page}>
           {page === 'home' && <Home />}

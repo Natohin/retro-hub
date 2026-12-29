@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { Config, findHome, loadPlatforms, loadPresets, MARKER } from '../../src/main/core/config'
+import { Config, findHome, loadPlatforms, loadPresets, MARKER, OFFICIAL_UPDATES } from '../../src/main/core/config'
 import { filterGames, formatDuration, NO_FILTERS, sortGames } from '../../src/shared/library'
 import type { Game } from '../../src/shared/types'
 import { put } from '../fixtures.mjs'
@@ -56,4 +56,12 @@ it('cherche sans accents, combine les filtres et trie', () => {
   expect(sortGames(games, 'title').map((g) => g.id)).toEqual([2, 1, 3])
   expect(sortGames(games, 'year').map((g) => g.id)).toEqual([3, 2, 1])
   expect([0, 30, 600, 3720].map(formatDuration)).toEqual(['jamais joué', 'moins d’une minute', '10 min', '1 h 02'])
+})
+
+it('cherche les mises à jour sur GitHub, sauf choix contraire', () => {
+  const read = (stored: object) => { const home = tempDir(); put(join(home, MARKER), JSON.stringify(stored)); new Config(home); const { updateSource, checkUpdates } = new Config(home).get(); return [updateSource, checkUpdates] }
+  expect(read({ updateSource: '', checkUpdates: false })).toEqual([OFFICIAL_UPDATES, true])
+  expect(read({})).toEqual([OFFICIAL_UPDATES, true])
+  expect(read({ updateSource: OFFICIAL_UPDATES, checkUpdates: false })).toEqual([OFFICIAL_UPDATES, false])
+  expect(read({ updateSource: 'D:\\maj', checkUpdates: false })).toEqual(['D:\\maj', false])
 })

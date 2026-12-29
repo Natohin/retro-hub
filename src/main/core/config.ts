@@ -18,9 +18,12 @@ export function prepareHome(home: string): void {
   for (const folder of FOLDERS) mkdirSync(join(home, folder), { recursive: true })
 }
 
+/** Dernière version publiée du projet. */
+export const OFFICIAL_UPDATES = 'https://github.com/Natohin/retro-hub/releases/latest/download/'
+
 const DEFAULTS: Settings = {
   gamesDir: 'games', savesDir: 'saves', activeProfile: 1, autoBackup: true, keepBackups: 10, scanOnStart: false, minimizeOnLaunch: false,
-  updateSource: '', checkUpdates: false, autoAdd: true, autoCovers: true, emulatorDirs: [], ignoredEmulators: []
+  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, emulatorDirs: [], ignoredEmulators: []
 }
 
 export class Config {
@@ -53,7 +56,8 @@ export class Config {
       scanOnStart: flag(stored?.scanOnStart, DEFAULTS.scanOnStart),
       minimizeOnLaunch: flag(stored?.minimizeOnLaunch, DEFAULTS.minimizeOnLaunch),
       updateSource: text(stored?.updateSource, DEFAULTS.updateSource),
-      checkUpdates: flag(stored?.checkUpdates, DEFAULTS.checkUpdates),
+      // Avant la version 4.6, sans source, ce réglage ne servait à rien : sa valeur n'exprime pas un choix.
+      checkUpdates: isText(stored?.updateSource) ? flag(stored.checkUpdates, DEFAULTS.checkUpdates) : DEFAULTS.checkUpdates,
       autoAdd: flag(stored?.autoAdd, DEFAULTS.autoAdd),
       autoCovers: flag(stored?.autoCovers, DEFAULTS.autoCovers),
       emulatorDirs: texts(stored?.emulatorDirs),

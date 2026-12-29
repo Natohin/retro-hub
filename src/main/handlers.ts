@@ -9,7 +9,7 @@ import { cleanPrefs, isUsableShortcut } from '@shared/prefs'
 import { COLOR_LABELS, isColor } from '@shared/themes'
 import type { Game, ModRequirement, ThemeColors, Theme, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
 import { checkTemplate, needsCore } from './core/args'
-import type { Config } from './core/config'
+import { OFFICIAL_UPDATES, type Config } from './core/config'
 import type { CoverFinder } from './core/covers'
 import type { Library } from './core/database'
 import { checkEmulator, findEmulators, matchPreset, suggestSaveDirs } from './core/emulators'
@@ -218,7 +218,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       return {
         version: app.getVersion(), home: s.home, platforms, games: library.games(), emulators: library.emulators(), folders: library.folders(),
         ignoredCount: library.ignored().length, notifications: library.notifications(), settings: config.get(),
-        moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
+        moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), update: update?.info ?? null, profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
         scan: scanner.progress, runningGameIds: launcher.runningIds()
       }
     },
@@ -625,12 +625,13 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       try { library.exportTo(temporary); await rename(temporary, filePath) } catch (error) { await rm(temporary, { force: true }); throw new UserError('EXPORT_FAILED', `Copie impossible : ${(error as Error).message}`) }
       return filePath
     },
-    async setUpdateSource(source) { config.update({ updateSource: checkSource(text(source, 'Adresse', 1000)) }); update = null; s.changed(); return true },
+    async setUpdateSource(source) { config.update({ updateSource: checkSource(text(source, 'Adresse', 1000)) || OFFICIAL_UPDATES }); update = null; s.changed(); return true },
     async pickUpdateFolder() { return pickFolder('Dossier contenant les mises à jour', config.get().updateSource || s.home) },
     async checkUpdate() {
       const source = config.get().updateSource
       const info = await findUpdate(source, app.getVersion())
       update = info && { source, info, path: null }
+      s.changed()
       return info
     },
     async downloadUpdate() {
@@ -644,7 +645,8 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       if (launcher.runningIds().length) fail('Fermez le jeu en cours avant d’installer la mise à jour.')
       if (!(await isIntact(path, info.sha256))) fail('L’installateur a changé depuis sa vérification. Téléchargez-le à nouveau.')
       if (!app.isPackaged) fail('Les mises à jour s’installent seulement depuis la version compilée.')
-      const child = spawn(path, [], { detached: true, stdio: 'ignore' })
+      // Même dossier, sans questions, puis RETRO HUB se rouvre. « /D= » doit rester le dernier et sans guillemets.
+      const child = spawn(path, ['/S', '/currentuser', '--updated', '--force-run', `/D=${dirname(app.getPath('exe'))}`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true })
       await new Promise<void>((done, failed) => { child.once('spawn', done); child.once('error', failed) })
       child.unref()
       log(`Installation de la version ${info.version}`)

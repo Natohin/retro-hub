@@ -141,11 +141,11 @@ await run('plugins', (home) => {
     const copy = join(home, 'ailleurs', 'copie.db')
     await app.evaluate(({ dialog: d }, path) => { d.showSaveDialog = async () => ({ canceled: false, filePath: path }) }, copy)
     await button('Enregistrer une copie…').click(); await until(() => existsSync(copy))
-    assert.equal(await button('Rechercher').isDisabled(), true)
     await page.getByLabel('Source des mises à jour').fill('http://exemple.fr'); await button('Enregistrer').click(); await page.getByText('commençant par https://').waitFor()
     await answer(files.updates); await button('Dossier…').click(); await button('Rechercher').click()
     await page.getByText('Version 99.0.0 disponible').waitFor(); await button('Télécharger (17 o)').click(); await button('Fermer et installer').waitFor(); await shot('maintenance')
     if (!process.env.RETROHUB_EXE) { await button('Fermer et installer').click(); await page.getByText('seulement depuis la version compilée').waitFor() }
+    await nav('Accueil'); await page.getByText('RETRO HUB 99.0.0 est disponible').waitFor(); await shot('bandeau'); await button('Voir et mettre à jour').click(); await page.getByText('Version 99.0.0 disponible').waitFor()
   })
   await step('au redémarrage, seuls les plugins acceptés et inchangés repartent', async () => {
     await t.restart(); page = t.page

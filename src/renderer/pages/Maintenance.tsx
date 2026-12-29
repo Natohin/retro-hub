@@ -11,12 +11,14 @@ export function Maintenance(): ReactNode {
   const { settings } = data
   const [status, setStatus] = useState<DatabaseStatus | null>(null)
   const [source, setSource] = useState(settings.updateSource)
-  const [found, setFound] = useState<UpdateInfo | null | undefined>(undefined)
+  const [found, setFound] = useState<UpdateInfo | null | undefined>(data.update ?? undefined)
   const [step, setStep] = useState<'idle' | 'checking' | 'downloading' | 'ready'>('idle')
+  useEffect(() => { setSource(settings.updateSource) }, [settings.updateSource])
+  useEffect(() => { if (data.update) setFound(data.update) }, [data.update])
   useEffect(() => { void call('databaseStatus').then((s) => s && setStatus(s)) }, [call])
 
   const saveSource = async (value: string): Promise<void> => {
-    if (await call('setUpdateSource', value)) { setSource(value); setFound(undefined); setStep('idle'); toast({ kind: 'info', text: value ? 'Source enregistrée.' : 'Aucune mise à jour ne sera recherchée.' }) }
+    if (await call('setUpdateSource', value)) { setFound(undefined); setStep('idle'); toast({ kind: 'info', text: 'Source enregistrée.' }) }
   }
   return (
     <>
@@ -37,7 +39,7 @@ export function Maintenance(): ReactNode {
             setStep('checking'); setFound(await call('checkUpdate')); setStep('idle')
           }}><RefreshCw size={15} />Rechercher</button></SectionBar>
         <form className="with-button block update-form" onSubmit={(e) => { e.preventDefault(); void saveSource(source.trim()) }}>
-          <Field label="Source des mises à jour" hint="Adresse https:// ou dossier contenant latest.json et l’installateur. Vide : RETRO HUB ne contacte personne."><input className="mono" value={source} maxLength={1000} onChange={(e) => setSource(e.target.value)} /></Field>
+          <Field label="Source des mises à jour" hint="Adresse https:// ou dossier contenant latest.json et l’installateur. Vide : le GitHub officiel de RETRO HUB."><input className="mono" value={source} maxLength={1000} onChange={(e) => setSource(e.target.value)} /></Field>
           <button className="button" disabled={source.trim() === settings.updateSource}>Enregistrer</button>
           <button type="button" className="button" onClick={async () => { const folder = await call('pickUpdateFolder'); if (folder) await saveSource(folder) }}>Dossier…</button></form>
         <label className="option"><span><b>Rechercher au démarrage</b><span className="quiet">Rien n’est téléchargé ni installé sans votre accord.</span></span><input type="checkbox" disabled={!settings.updateSource} checked={settings.checkUpdates} onChange={(e) => void call('updateSettings', { checkUpdates: e.target.checked })} /></label>

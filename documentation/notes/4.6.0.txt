@@ -1,0 +1,2 @@
+RETRO HUB cherche ses mises à jour sur GitHub au démarrage et les propose dans un bandeau.
+La mise à jour remplace le programme sur place, puis le rouvre. Rien n'est installé sans votre accord.
