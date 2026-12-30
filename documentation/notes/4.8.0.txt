@@ -1,0 +1,2 @@
+Profil > Mon lien : un lien public vers votre profil et vos statistiques, à donner à vos amis. La page se met à jour après vos parties.
+Rien n'est mis en ligne tant que vous ne créez pas ce lien. Demande l'outil gratuit GitHub CLI, connecté à votre compte.

@@ -52,6 +52,11 @@ export interface RetroHubApi {
   customizeProfile(edit: ProfileEdit): Promise<true>
   /** Enregistre la carte du profil actif dans un fichier à envoyer. */
   exportCard(): Promise<string | null>
+  /** Publie le profil actif, ou met sa page à jour ; rend son lien. */
+  shareProfile(): Promise<string>
+  stopSharing(): Promise<void>
+  copyShareLink(): Promise<void>
+  openShareLink(): Promise<void>
   /** Ajoute ou met à jour des amis à partir de leurs cartes. null ouvre un sélecteur. */
   importCards(paths: string[] | null): Promise<{ id: number; name: string; updated: boolean } | null>
   friends(): Promise<Friend[]>
@@ -132,7 +137,7 @@ const methods: Record<ApiMethod, true> = {
   scanAll: true, searchPc: true, cancelScan: true, updateGame: true, setFavorite: true, removeGame: true, clearIgnored: true,
   chooseCover: true, clearCover: true, findCovers: true, addEmulatorFolder: true, removeEmulatorFolder: true, revealGame: true, play: true, pickEmulator: true, detectEmulators: true,
   pickCore: true, saveEmulator: true, deleteEmulator: true, testEmulator: true, openEmulator: true,
-  updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,
+  updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, shareProfile: true, stopSharing: true, copyShareLink: true, openShareLink: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,
   chooseBackground: true, clearBackground: true, saveTheme: true, deleteTheme: true, createCategory: true, renameCategory: true,
   deleteCategory: true, setGameCategories: true, sessions: true, saveOverview: true, gameSaves: true, linkSave: true, unlinkSave: true,
   createBackup: true, previewRestore: true, restoreBackup: true, deleteBackup: true, revealBackup: true, pickSavesDir: true,

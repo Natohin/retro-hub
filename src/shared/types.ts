@@ -154,7 +154,10 @@ export interface Settings {
   emulatorDirs: string[]
   /** Émulateurs supprimés par l'utilisateur : ils ne reviennent pas seuls. */
   ignoredEmulators: string[]
+  /** Profils partagés en ligne, par identifiant de profil. */
+  shares: Record<string, ProfileShare>
 }
+export interface ProfileShare { slug: string; url: string; hash: string }
 export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>>
 
 /** Préférences propres à un profil. */
@@ -285,6 +288,8 @@ export interface Snapshot {
   scan: ScanProgress
   /** Recherche en cours sur tout l'ordinateur. */
   searchingPc: boolean
+  /** Lien public du profil actif, s'il est partagé. */
+  shareUrl: string | null
   /** Jeu en cours de décompression ; pourcentage inconnu au début. */
   preparing: { gameId: number; percent: number | null } | null
   runningGameIds: number[]

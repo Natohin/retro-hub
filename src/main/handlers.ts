@@ -1,10 +1,12 @@
 import { buildCard, CARD_EXTENSION, lastPlayed, MAX_BIO, MAX_SHOWCASE, readCard, trimCard, writeCard, type ProfileCard } from '@shared/card'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile as writeFileAsync } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
-import { app, dialog, nativeImage, shell, type BrowserWindow, type OpenDialogOptions } from 'electron'
+import { app, clipboard, dialog, nativeImage, shell, type BrowserWindow, type OpenDialogOptions } from 'electron'
 import type { RetroHubApi } from '@shared/api'
+import { publicCard, renderPage } from '@shared/page'
 import { cleanPrefs, isUsableShortcut } from '@shared/prefs'
 import { COLOR_LABELS, isColor } from '@shared/themes'
 import type { Game, ModRequirement, ThemeColors, Theme, EmulatorCandidate, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
@@ -20,6 +22,7 @@ import { PATCH_EXTENSIONS } from './core/patches'
 import type { PluginManager } from './core/plugins'
 import { checkSource, downloadUpdate, findUpdate, isIntact } from './core/updates'
 import { UserError } from './core/errors'
+import { ProfileSharer, type SharedFile } from './core/share'
 import { start, type Launcher } from './core/launcher'
 import type { SaveManager } from './core/saves'
 import type { Scanner } from './core/scanner'
@@ -53,6 +56,7 @@ const text = (value: unknown, label: string, max: number): string =>
 export interface Background {
   scanFolders(folders?: string[]): Promise<void>
   addEmulators(folders?: string[]): Promise<number>
+  refreshShare(): Promise<void>
   fillSaveDirs(): void
 }
 
@@ -211,7 +215,55 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     if (cover && relative(coversDir, dirname(cover)) === '') await rm(cover, { force: true })
   }
 
+  /** Ajoute à une carte les images à emporter. Seuls les jeux les plus visibles ont leur jaquette. */
+  const illustrated = async (card: ProfileCard): Promise<ProfileCard> => {
+    const profile = library.profile()
+    const picture = async (file: string | null): Promise<string | null> => {
+      try { return file && jpeg(await readFile(join(picturesDir, basename(file)))) } catch { return null }
+    }
+    const byTitle = new Map(library.games().map((g) => [`${g.platformId}:${g.title}`, g]))
+    const games = card.games.map((entry, i) => {
+      const game = i < 24 || card.showcase.includes(i) ? byTitle.get(`${entry.platformId}:${entry.title}`) : null
+      const cover = game && library.cover(game.id)
+      const image = cover ? nativeImage.createFromPath(cover) : null
+      return image && !image.isEmpty() ? { ...entry, cover: jpeg(image.resize({ width: 170, quality: 'best' }).toJPEG(80)) } : entry
+    })
+    return { ...card, games, avatar: await picture(profile.avatar), banner: await picture(profile.banner) }
+  }
+
+  // ─── Lien public du profil ───────────────────────────────
+  const sharer = new ProfileSharer()
+  const shareProfile = async (force: boolean): Promise<string> => {
+    const { uid, name } = library.profile()
+    const current = config.get().shares[uid]
+    const card = await illustrated(publicCard(trimCard(ownCard(() => null))))
+    const hash = createHash('sha256').update(JSON.stringify({ ...card, issuedAt: 0 })).digest('hex')
+    if (current && !force && current.hash === hash) return current.url
+    const used = new Set(Object.values(config.get().shares).map((share) => share.slug))
+    const base = slug(name) || 'profil'
+    // L'adresse est choisie une fois pour toutes : changer de nom ne casse pas le lien déjà donné.
+    const folder = current?.slug ?? (used.has(base) ? `${base}-${uid.slice(0, 6)}` : base)
+    const url = await sharer.publish(folder, (address) => {
+      const files: SharedFile[] = [{ name: 'index.html', data: renderPage(card, platforms, address) }]
+      if (card.avatar) files.push({ name: 'photo.jpg', data: Buffer.from(card.avatar.slice(card.avatar.indexOf(',') + 1), 'base64') })
+      return files
+    })
+    config.update({ shares: { ...config.get().shares, [uid]: { slug: folder, url, hash } } })
+    s.changed()
+    return url
+  }
+  const unshare = async (uid: string): Promise<void> => {
+    const { [uid]: share, ...others } = config.get().shares
+    if (!share) return
+    await sharer.withdraw(share.slug)
+    config.update({ shares: others })
+    s.changed()
+  }
+  const shareUrl = (): string | null => config.get().shares[library.profile().uid]?.url ?? null
+
   return {
+    /** Met la page en ligne à jour si le profil est partagé et a changé. */
+    async refreshShare() { if (shareUrl()) await shareProfile(false) },
     async scanFolders(folders = gameFolders()) {
       while (scanner.progress.running) await new Promise((done) => setTimeout(done, 300))
       await report(scanner.scan(folders), true)
@@ -254,7 +306,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
         version: app.getVersion(), home: s.home, platforms, games: library.games(), emulators: library.emulators(), folders: library.folders(),
         ignoredCount: library.ignored().length, notifications: library.notifications(), settings: config.get(),
         moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), update: update?.info ?? null, profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
-        scan: scanner.progress, searchingPc, preparing: s.unpacker.current, runningGameIds: launcher.runningIds()
+        scan: scanner.progress, searchingPc, shareUrl: shareUrl(), preparing: s.unpacker.current, runningGameIds: launcher.runningIds()
       }
     },
     async importFiles() {
@@ -411,7 +463,8 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       requireIdle()
       const others = library.profiles().filter((p) => p.id !== integer(id))
       if (others.length === 0) fail('Gardez au moins un profil.')
-      const { prefs: { background }, avatar, banner } = library.profile(id)
+      const { uid, prefs: { background }, avatar, banner } = library.profile(id)
+      await unshare(uid)
       library.deleteProfile(id)
       for (const file of [avatar, banner]) if (file) await rm(join(picturesDir, basename(file)), { force: true })
       if (background) await rm(join(backgroundsDir, basename(background)), { force: true })
@@ -456,6 +509,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       } catch (error) { await forget(written); throw error }
       await forget([old.avatar !== next.avatar ? old.avatar : null, old.banner !== next.banner ? old.banner : null])
       s.changed()
+      if (shareUrl()) shareProfile(false).catch((error) => log('Page de profil', error))
       return true
     },
     async exportCard() {
@@ -464,21 +518,13 @@ export function createHandlers(s: Services): RetroHubApi & Background {
         title: 'Enregistrer ma carte de profil', defaultPath: `${slug(profile.name) || 'profil'}.${CARD_EXTENSION}`, filters: [{ name: 'Carte de profil RETRO HUB', extensions: [CARD_EXTENSION] }]
       })
       if (canceled || !filePath) return null
-      const picture = async (file: string | null): Promise<string | null> => {
-        try { return file && jpeg(await readFile(join(picturesDir, basename(file)))) } catch { return null }
-      }
-      // Seuls les jeux les plus visibles emportent leur jaquette.
-      const card = trimCard(ownCard(() => null))
-      const byTitle = new Map(library.games().map((g) => [`${g.platformId}:${g.title}`, g]))
-      for (const [i, entry] of card.games.entries()) {
-        const game = i < 24 || card.showcase.includes(i) ? byTitle.get(`${entry.platformId}:${entry.title}`) : null
-        const cover = game && library.cover(game.id)
-        const image = cover ? nativeImage.createFromPath(cover) : null
-        if (image && !image.isEmpty()) entry.cover = jpeg(image.resize({ width: 170, quality: 'best' }).toJPEG(80))
-      }
-      await writeFileAsync(filePath, writeCard({ ...card, avatar: await picture(profile.avatar), banner: await picture(profile.banner) }))
+      await writeFileAsync(filePath, writeCard(await illustrated(trimCard(ownCard(() => null)))))
       return filePath
     },
+    async shareProfile() { return shareProfile(true) },
+    async stopSharing() { await unshare(library.profile().uid) },
+    async copyShareLink() { clipboard.writeText(shareUrl() ?? fail('Ce profil n’a pas de lien.')) },
+    async openShareLink() { await shell.openExternal(shareUrl() ?? fail('Ce profil n’a pas de lien.')) },
     async importCards(paths) {
       const files = paths ?? await pick({ title: 'Choisir la carte d’un ami', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Carte de profil RETRO HUB', extensions: [CARD_EXTENSION] }] })
       let last: { id: number; name: string; updated: boolean } | null = null

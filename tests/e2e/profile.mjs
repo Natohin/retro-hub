@@ -1,11 +1,12 @@
 // Profil personnalisé, carte envoyée puis ajoutée comme ami.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { nes, put } from '../fixtures.mjs'
 import { png, run } from './harness.mjs'
 
 await run('profil', (home) => {
+  process.env.RETROHUB_GH = `${process.execPath}|${resolve(import.meta.dirname, '../fake-gh.mjs')}`; process.env.GH_ETAT = join(home, 'gh.json')
   for (const name of ['Pixel Quest', 'Robo Garden']) put(join(home, 'games', `${name}.nes`), Buffer.concat([nes(), Buffer.from(name)]))
   put(join(home, 'games', 'Pixel Quest.png'), png(200, 80, 40))
   return { image: put(join(home, 'ailleurs', 'photo.png'), png(40, 160, 200)), script: put(join(home, 'ailleurs', 'factice.cjs'), 'setTimeout(() => {}, 1200)'), card: join(home, 'ailleurs', 'lea.rhcarte') }
@@ -37,6 +38,23 @@ await run('profil', (home) => {
     const text = readFileSync(card, 'utf8'); assert.ok(existsSync(card) && !text.includes('games\\\\') && !text.includes('rh-cover'))
     assert.ok(JSON.parse(text).games.find((g) => g.title === 'Pixel Quest').cover.startsWith('data:image/jpeg'))
     await t.answer(card); await t.button('Ajouter un ami').click(); await t.page.getByText('C’est votre propre carte').waitFor()
+  })
+  await step('lien public créé, page fidèle, puis mise à jour toute seule après une partie', async () => {
+    const online = () => { const s = JSON.parse(readFileSync(join(home, 'gh.json'), 'utf8')); return s.trees[s.commits[s.head].tree] }
+    await t.button('Mon lien').click(); await dialog().getByText('page publique').waitFor(); assert.ok(!existsSync(join(home, 'gh.json')))
+    await t.button('Créer mon lien public').click(); await t.button('Copier le lien').waitFor({ timeout: 15_000 }); await t.shot('lien')
+    assert.equal(await dialog().getByLabel('Lien de mon profil').inputValue(), 'https://essai.github.io/retro-hub-profil/lea/')
+    // Le presse-papiers de l'utilisateur n'est pas touché par l'essai.
+    const copied = await t.app.evaluate(({ clipboard }) => { globalThis.copie = null; clipboard.writeText = (v) => { globalThis.copie = v }; return true }); assert.ok(copied)
+    await t.button('Copier le lien').click(); await t.page.getByText('Lien copié.').waitFor(); assert.equal(await t.app.evaluate(() => globalThis.copie), 'https://essai.github.io/retro-hub-profil/lea/')
+    await dialog().getByRole('button', { name: 'Fermer' }).click()
+    const before = online()['lea/index.html']; assert.ok(before.includes('Fan de RPG') && before.includes('1 partie(s)') && online()['lea/photo.jpg'].startsWith('blob:/9j/'))
+    if (process.env.RETROHUB_SHOTS) writeFileSync(join(process.env.RETROHUB_SHOTS, 'page.html'), before)
+    await t.nav('Accueil'); await t.page.locator('.card-main').first().click(); await t.button('Jouer').click(); await t.nav('Profil')
+    for (let i = 0; i < 60 && !online()['lea/index.html'].includes('2 partie(s)'); i++) await t.page.waitForTimeout(250)
+    assert.ok(online()['lea/index.html'].includes('2 partie(s)'))
+    await t.button('Mon lien').click(); await t.button('Arrêter le partage').click(); await t.button('Créer mon lien public').waitFor({ timeout: 15_000 }); assert.equal(online()['lea/index.html'], undefined)
+    await dialog().getByRole('button', { name: 'Fermer' }).click()
   })
   await step('un autre profil l’ajoute comme ami', async () => {
     await t.page.evaluate(async () => { const r = await window.retrohub.invoke('createProfile', ['Max', '#17699b']); await window.retrohub.invoke('switchProfile', [r.value]) })

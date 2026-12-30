@@ -24,7 +24,7 @@ beforeEach(() => {
   mkdirSync(states(), { recursive: true })
   library.addGame({ path: rom, title: 'Zelda', region: '', platformId: 'snes', cover: null, size: 3 })
   library.saveEmulator(null, { name: 'E', exePath: 'e.exe', args: '{rom}', platforms: [{ platformId: 'snes', core: '', isDefault: true }], savesDirs: [states()] })
-  saves = new SaveManager(library, () => ({ gamesDir: '', savesDir, activeProfile: 1, autoBackup: true, keepBackups: 2, scanOnStart: false, minimizeOnLaunch: false, updateSource: '', checkUpdates: false, autoAdd: false, autoCovers: false, searchPc: false, emulatorDirs: [], ignoredEmulators: [] }), new Set(['sfc', 'zip']), (id) => running.includes(id))
+  saves = new SaveManager(library, () => ({ gamesDir: '', savesDir, activeProfile: 1, autoBackup: true, keepBackups: 2, scanOnStart: false, minimizeOnLaunch: false, updateSource: '', checkUpdates: false, autoAdd: false, autoCovers: false, searchPc: false, emulatorDirs: [], ignoredEmulators: [], shares: {} }), new Set(['sfc', 'zip']), (id) => running.includes(id))
 })
 const paths = async (): Promise<string[]> => (await saves.forGame(1)).items.map((i) => i.path).sort()
 

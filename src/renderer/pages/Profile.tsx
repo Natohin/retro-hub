@@ -1,9 +1,10 @@
-import { ArrowLeft, Clock, FileDown, Gamepad2, Pencil, Sparkles, Trash2, UserPlus, Users } from 'lucide-react'
+import { ArrowLeft, Clock, FileDown, Gamepad2, Link2, Pencil, Sparkles, Trash2, UserPlus, Users } from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { lastPlayed, levelOf, timesByGame, type CardGame, type Friend, type ProfileCard } from '@shared/card'
 import { formatDuration, gameKey } from '@shared/library'
 import { CoverArt } from '../components/GameCard'
 import { Confirm } from '../components/Modal'
+import { ShareLink } from '../components/ShareLink'
 import { ProfileEditor } from '../components/ProfileEditor'
 import { SectionBar } from '../components/Shelf'
 import { Avatar } from '../components/TopBar'
@@ -24,6 +25,7 @@ export function Profile(): ReactNode {
   const [shown, setShown] = useState(STEP)
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [linking, setLinking] = useState(false)
   useEffect(() => {
     let active = true
     void (friendId === null ? call('profileCard') : call('friendCard', friendId)).then((v) => { if (!active) return; if (v) setCard(v); else viewFriend(null) })
@@ -58,7 +60,7 @@ export function Profile(): ReactNode {
         </div>
         <div className="profile-side">
           <span className="level" title={`Niveau suivant après ${played(next)} de jeu`}>Niveau <b>{level}</b></span>
-          {own ? <><button className="button" onClick={() => setEditing(true)}><Pencil size={15} />Modifier mon profil</button><button className="button" onClick={() => void share()}><FileDown size={15} />Enregistrer ma carte</button></>
+          {own ? <><button className="button" onClick={() => setEditing(true)}><Pencil size={15} />Modifier mon profil</button><button className="button" onClick={() => setLinking(true)}><Link2 size={15} />Mon lien</button><button className="button" onClick={() => void share()}><FileDown size={15} />Enregistrer ma carte</button></>
             : <><span>Carte du {day(card.issuedAt)}</span><button className="button" onClick={() => viewFriend(null)}><ArrowLeft size={15} />Mon profil</button><button className="button" onClick={() => setRemoving(true)}><Trash2 size={15} />Retirer cet ami</button></>}
         </div>
       </header>
@@ -91,6 +93,7 @@ export function Profile(): ReactNode {
         </aside>
       </div>
       {editing && <ProfileEditor onClose={() => setEditing(false)} />}
+      {linking && <ShareLink onClose={() => setLinking(false)} />}
       {removing && <Confirm title={`Retirer ${card.name} de vos amis ?`} action="Retirer" text="Sa carte sera effacée de votre profil. Vous pourrez la rajouter avec son fichier." onClose={() => setRemoving(false)} onConfirm={() => { void call('removeFriend', friendId!); viewFriend(null) }} />}
     </div>
   )

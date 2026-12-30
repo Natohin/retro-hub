@@ -133,6 +133,7 @@ async function main(home: string): Promise<void> {
     plugins.emitGame('game-finished', gameId)
     if (config.get().minimizeOnLaunch && window?.isMinimized()) window.restore()
     handlers.fillSaveDirs()
+    handlers.refreshShare().catch(background('Page de profil'))
     if (!config.get().autoBackup) return
     saves.autoBackup(gameId).catch((error: Error) => {
       log('Copie automatique', error)
@@ -186,6 +187,7 @@ async function main(home: string): Promise<void> {
     if (searchPc) void scanned.then(() => handlers.searchPc()).catch(background('Recherche sur l’ordinateur'))
   })
   window.webContents.once('did-finish-load', () => {
+    handlers.refreshShare().catch(background('Page de profil'))
     plugins.startAccepted().catch((error) => log('Plugins', error))
     if (config.get().checkUpdates && config.get().updateSource) handlers.checkUpdate().catch((error) => log('Recherche de mise à jour', error))
   })

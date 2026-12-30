@@ -23,7 +23,7 @@ export const OFFICIAL_UPDATES = 'https://github.com/Natohin/retro-hub/releases/l
 
 const DEFAULTS: Settings = {
   gamesDir: 'games', savesDir: 'saves', activeProfile: 1, autoBackup: true, keepBackups: 10, scanOnStart: false, minimizeOnLaunch: false,
-  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, searchPc: true, emulatorDirs: [], ignoredEmulators: []
+  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, searchPc: true, emulatorDirs: [], ignoredEmulators: [], shares: {}
 }
 
 export class Config {
@@ -62,7 +62,8 @@ export class Config {
       autoCovers: flag(stored?.autoCovers, DEFAULTS.autoCovers),
       searchPc: flag(stored?.searchPc, DEFAULTS.searchPc),
       emulatorDirs: texts(stored?.emulatorDirs),
-      ignoredEmulators: texts(stored?.ignoredEmulators)
+      ignoredEmulators: texts(stored?.ignoredEmulators),
+      shares: Object.fromEntries(Object.entries(stored?.shares ?? {}).filter(([, s]) => /^[a-z0-9-]+$/.test(s?.slug) && /^https:\/\//.test(s.url) && typeof s.hash === 'string'))
     }
     if (typeof stored?.displayName === 'string' && stored.displayName.trim()) this.legacy.displayName = stored.displayName.trim().slice(0, 40)
     if (typeof stored?.coverSize === 'number') this.legacy.coverSize = stored.coverSize
