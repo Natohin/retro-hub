@@ -1,7 +1,7 @@
-import { ArrowDown, ArrowUp, CircleCheck, CircleX, FilePlus2, FolderPlus, History, Info, Layers, Pencil, Plus, RotateCcw, Trash2, TriangleAlert, Wand2, Wrench } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleCheck, CircleX, FilePlus2, FolderOpen, FolderPlus, Gamepad2, History, Info, Layers, Pencil, Plus, RotateCcw, Trash2, TriangleAlert, Wand2, Wrench } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { fold, formatSize, sortGames } from '@shared/library'
-import type { Game, Mod, ModCheck, ModDraft, ModdingState, ModProfile, RomInfo } from '@shared/types'
+import type { Game, InstalledMods, Mod, ModCheck, ModDraft, ModdingState, ModProfile, RomInfo } from '@shared/types'
 import { Cover } from '../components/GameCard'
 import { formatDate } from '../components/GameSavesDialog'
 import { Confirm, Field, Modal } from '../components/Modal'
@@ -15,7 +15,7 @@ export function Modding(): ReactNode {
   const { data, selected, select, platformName } = useStore()
   const [query, setQuery] = useState('')
   const words = fold(query).split(/\s+/).filter(Boolean)
-  const mods = (game: Game): number => data.modCounts[game.id] ?? 0
+  const mods = (game: Game): number => (data.modCounts[game.id] ?? 0) + (data.installedCounts[game.id] ?? 0)
   const games = sortGames(data.games, 'title').filter((g) => words.every((w) => fold(`${g.title} ${platformName(g.platformId)}`).includes(w)))
     .sort((a, b) => Number(mods(b) > 0) - Number(mods(a) > 0))
   if (data.games.length === 0) return <><SectionBar icon={<Wrench size={18} />} title="Modding Studio" /><div className="empty small"><p>Ajoutez d’abord des jeux à votre bibliothèque.</p></div></>
@@ -24,7 +24,7 @@ export function Modding(): ReactNode {
       <aside>
         <input type="search" className="studio-search" placeholder="Chercher un jeu" aria-label="Chercher un jeu à modifier" value={query} onChange={(e) => setQuery(e.target.value)} />
         <ul className="studio-games">{games.slice(0, 200).map((g) => <li key={g.id}><button aria-current={selected?.id === g.id || undefined} onClick={() => select(g.id)}>
-          <span className="row-cover"><Cover game={g} /></span><span className="grow"><b>{g.title}</b><span className="quiet">{platformName(g.platformId)}{mods(g) ? `, ${mods(g)} mod(s)` : ''}</span></span>
+          <span className="row-cover"><Cover game={g} /></span><span className="grow"><b>{g.title}</b><span className="quiet">{platformName(g.platformId)}{mods(g) ? `, ${mods(g)} ${data.installedCounts[g.id] ? 'mod(s) et code(s)' : 'mod(s)'}` : ''}</span></span>
           {data.moddedGameIds.includes(g.id) && <Wand2 size={15} aria-label="Modifié" />}</button></li>)}</ul>
         {games.length > 200 && <p className="quiet block">Précisez la recherche pour voir les {games.length - 200} autres jeux.</p>}
       </aside>
@@ -91,9 +91,11 @@ function Workbench({ game }: { game: Game }): ReactNode {
         <button className="button small" onClick={() => void inspect(true)}><FolderPlus size={15} />Ajouter un dossier</button>
       </SectionBar>
       <div className={`mod-status${active ? ' is-modded' : ''}`}>
-        <p className="grow">{active ? <>Profil <b>{active.name}</b> appliqué.{state.dirty && <span className="warning"> Il a changé depuis : appliquez-le à nouveau.</span>}</> : 'Le jeu original est utilisé.'}</p>
+        <p className="grow">{active ? <>Profil <b>{active.name}</b> appliqué.{state.dirty && <span className="warning"> Il a changé depuis : appliquez-le à nouveau.</span>}</> : 'Aucun mod ajouté par RETRO HUB n’est appliqué.'}</p>
         {active && <button className="button small" disabled={busy} onClick={() => void apply(null)}><RotateCcw size={15} />Revenir à l’original</button>}
       </div>
+
+      <Installed game={game} />
 
       <section className="shelf">
         <SectionBar icon={<Layers size={18} />} title="Profil de mods">
@@ -146,6 +148,28 @@ function Workbench({ game }: { game: Game }): ReactNode {
         text={deleting.kind === 'mod' ? 'La copie du mod gardée par RETRO HUB est effacée. Votre fichier d’origine et le jeu ne changent pas.' : 'Seul le profil est supprimé, les mods restent dans la liste.'}
         onConfirm={() => void (deleting.kind === 'mod' ? call('deleteMod', game.id, deleting.item.id) : call('deleteModProfile', game.id, deleting.item.id))} />}
     </>
+  )
+}
+
+/** Mods et codes que l'utilisateur avait déjà mis dans son émulateur. */
+function Installed({ game }: { game: Game }): ReactNode {
+  const { data, call, toast } = useStore()
+  const [found, setFound] = useState<InstalledMods | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void call('installedMods', game.id).then((f) => setFound(f ?? null)) }, [data, call, game.id])
+  if (!found?.items.length) return null
+  const run = async (work: Promise<true | undefined>, text: string): Promise<void> => { setBusy(true); if (await work) toast({ kind: 'info', text }); setBusy(false) }
+  return (
+    <section className="shelf">
+      <SectionBar icon={<Gamepad2 size={18} />} title={`Déjà dans ${found.emulatorName}`}>
+        <button className="button small" onClick={() => void call('openInstalledMods', game.id)}><FolderOpen size={15} />Ouvrir le dossier</button></SectionBar>
+      <ul className="lines">{found.items.map((m) => <li key={m.id} className={m.enabled ? '' : 'is-off'}>
+        <div className="grow"><b>{m.name} <span className="quiet">{m.kind === 'code' ? 'Code de triche' : 'Mod'}</span></b><span className="quiet">{m.detail}</span>{m.problem && <span className="warning">{m.problem}</span>}</div>
+        {m.fixable && <button className="button small" disabled={busy} onClick={() => void run(call('fixInstalledMod', game.id, m.id), 'Codes rangés au bon endroit. Eden les chargera au prochain lancement.')}>Ranger et activer</button>}
+        {!m.problem && <input type="checkbox" role="switch" className="toggle" aria-label={`Activer ${m.name}`} disabled={busy} checked={m.enabled} onChange={() => void run(call('setInstalledMod', game.id, m.id, !m.enabled), `${m.name} : ${m.enabled ? 'désactivé' : 'activé'} au prochain lancement.`)} />}
+      </li>)}</ul>
+      <p className="quiet block">Ils restent dans les dossiers de l’émulateur. Un changement compte à partir du prochain lancement du jeu.</p>
+    </section>
   )
 }
 

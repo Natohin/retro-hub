@@ -29,7 +29,7 @@ export function GamePanel({ game }: { game: Game }): ReactNode {
           <button className="button" onClick={() => edit(game.id)}><Settings2 size={17} />Paramètres du jeu</button>
           {hasEmulator(game) && <button className="button" onClick={() => openTuning('game', game.id)}><SlidersHorizontal size={17} />Profils</button>}
           <button className="button" onClick={() => openSaves(game.id)}><Save size={17} />Sauvegardes</button>
-          <button className="button" onClick={() => go('modding')}><Wrench size={17} />{data.moddedGameIds.includes(game.id) ? 'Mods actifs' : 'Mods'}</button>
+          <button className="button" onClick={() => go('modding')}><Wrench size={17} />{data.installedCounts[game.id] ? `Mods et codes (${data.installedCounts[game.id]! + (data.modCounts[game.id] ?? 0)})` : data.moddedGameIds.includes(game.id) ? 'Mods actifs' : 'Mods'}</button>
           <span className="played">{game.playCount ? `${game.playCount} partie(s), ${formatDuration(game.playSeconds)}` : 'Jamais joué'}</span>
         </div>
       </div>

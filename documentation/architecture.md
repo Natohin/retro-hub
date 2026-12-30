@@ -33,6 +33,8 @@ DeSmuME lit `%LOCALAPPDATA%\DeSmuME` au lieu de son dossier quand il tourne depu
 - `patches.ts` : un format de patch est une entrée de `FORMATS` (reconnaître, décrire, appliquer). `archive.ts` lit les ZIP et refuse les chemins qui sortent du dossier.
 - `mods.ts` : tout est vérifié avant la première écriture. Chaque fichier posé est noté en base **avant** d'être écrit, avec la copie de l'original ; un échec ou une coupure est annulé, au besoin au démarrage suivant.
 
+`installed.ts` lit les mods et codes que l'utilisateur a déjà mis dans Eden et Lime3DS. Rien n'est copié en base : l'émulateur reste la seule source.
+
 ## Plugins
 
 Chaque plugin tourne dans son propre processus Chromium en bac à sable, sans Node.js, avec une session en mémoire dont le réseau est coupé. Il ne parle qu'à `PluginManager.dispatch`, où chaque autorisation est vérifiée. L'accord de l'utilisateur est lié à l'empreinte des fichiers, et ce sont ces fichiers, déjà en mémoire, qui sont exécutés.

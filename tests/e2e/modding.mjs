@@ -71,7 +71,7 @@ await run('modding', (home) => ({
   })
   await step('identification, historique et retour à l’original', async () => {
     await button('Identifier le jeu').click(); await page.getByText('CRC32').waitFor()
-    await button('Revenir à l’original').click(); await page.getByText('Le jeu original est utilisé.').waitFor()
+    await button('Revenir à l’original').click(); await page.getByText('Aucun mod ajouté par RETRO HUB n’est appliqué.').waitFor()
     await page.getByText('Retour à l’original').first().waitFor()
     assert.equal(await play(), files.rom)
     await nav('Modding'); await button('Supprimer Textures').click(); await page.getByRole('dialog').getByRole('button', { name: 'Supprimer' }).click()
@@ -82,5 +82,21 @@ await run('modding', (home) => ({
   await step('fenêtre étroite', async () => {
     await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 700)); await page.waitForTimeout(200)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true); await shot('etroit')
+  })
+  await step('mods et codes déjà présents dans l’émulateur', async () => {
+    const id = '0100C0000CEEA000', eden = join(home, 'emulators', 'eden'), ini = put(join(eden, 'user', 'config', 'qt-config.ini'), '[DisabledAddOns]\nsize=0\n')
+    put(join(eden, 'eden.exe'), 'x'); put(join(eden, 'user', 'load', id, 'Image HD', 'romfs', 'a.bin'), 'x'); put(join(eden, 'user', 'load', id, 'cheats', '0123456789ABCDEF.txt'), '[Vies]\n04000000 00000000 00000000')
+    const call = (method, ...args) => page.evaluate(([m, a]) => window.retrohub.invoke(m, a), [method, args])
+    await call('importPaths', [put(join(home, 'ailleurs', `Montre [${id}].nsp`), Buffer.concat([Buffer.from('PFS0'), Buffer.alloc(4096)]))])
+    assert.ok((await call('saveEmulator', null, { name: 'Eden', exePath: join(eden, 'eden.exe'), args: '{rom}', savesDirs: [], platforms: [{ platformId: 'switch', core: '', isDefault: true }] })).ok)
+    await nav('Modding'); await page.locator('.studio-games').getByRole('button', { name: /Montre/ }).click()
+    const hd = page.getByRole('switch', { name: 'Activer Image HD' }); assert.equal(await hd.isChecked(), true)
+    await hd.click(); await page.getByText('Image HD : désactivé').waitFor(); assert.match(readFileSync(ini, 'utf8'), /1\\disabled\\1\\d=Image HD/); assert.equal(await hd.isChecked(), false)
+    await button('Ranger et activer').click(); await page.getByRole('switch', { name: 'Activer Codes de triche' }).waitFor(); await shot('emulateur')
+    // Les mêmes interrupteurs dans le menu avant la partie.
+    await call('updateSettings', { launch: { ask: true } }); await nav('Bibliothèque'); await page.getByRole('button', { name: /^Montre/ }).first().click(); await button('Jouer').click()
+    const menu = page.getByRole('dialog', { name: /^Lancer Montre/ }); await menu.getByText('1 actif(s) sur 2').waitFor()
+    await menu.getByRole('switch', { name: 'Activer Image HD' }).click(); await menu.getByText('2 actif(s) sur 2').waitFor(); assert.doesNotMatch(readFileSync(ini, 'utf8'), /Image HD/); await shot('menu')
+    await menu.getByRole('button', { name: 'Fermer' }).click(); await call('updateSettings', { launch: { ask: false } })
   })
 })

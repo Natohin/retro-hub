@@ -78,6 +78,20 @@ Ouvrez **Modding**, choisissez un jeu, puis **Ajouter un mod** (`.ips`, `.bps`, 
 
 Un mod peut contenir `retrohub-mod.json` : `{ "id": "pack-hd", "name": "Pack HD", "version": "1.0", "author": "…", "description": "…", "requires": [{ "id": "base", "version": "1.0" }], "conflicts": ["autre"] }`. Les archives contenant un programme sont refusées.
 
+### Mods et codes déjà dans vos émulateurs
+
+La page **Modding** montre aussi, sous **Déjà dans…**, ce que vous aviez installé vous-même dans Eden et Lime3DS. L'interrupteur l'active ou le désactive pour le prochain lancement ; les fichiers restent dans l'émulateur, qui doit être fermé.
+
+| Émulateur | Trouvé | Ce que fait l'interrupteur |
+| --- | --- | --- |
+| Eden | Dossiers de `load\<numéro du jeu>` et fichiers `cheat_…` | La même liste que la fenêtre des extensions d'Eden. Un dossier de codes s'active en entier |
+| Lime3DS | Codes de `cheats`, un par un | Le repère `*lime3ds_enabled` du code |
+| Lime3DS | Mod de `load\mods\<numéro du jeu>` | Le dossier est renommé en `.desactive`, car Lime3DS n'a pas d'autre moyen |
+
+Les mêmes interrupteurs sont dans le menu qui s'ouvre avant de lancer le jeu.
+
+Un élément signalé en rouge est présent mais ignoré par l'émulateur. **Ranger et activer** corrige l'emplacement quand il est certain. Les autres émulateurs ne sont pas encore lus.
+
 ## 8. Plugins
 
 **Plugins > Installer un dossier** ou **un ZIP**. Un plugin installé reste désactivé jusqu'à ce que vous acceptiez ses autorisations. Il n'a accès ni à vos fichiers ni à Internet. S'il se bloque, plante, fait trois erreurs de suite ou si ses fichiers changent, il est désactivé et la raison est affichée.

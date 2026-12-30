@@ -210,6 +210,7 @@ input.studio-search { height: 44px; padding: 0 14px; border: 0; border-radius: 3
 
 /* Menu avant la partie */
 .launch { width: min(560px, 94vw); } .launch-head { display: flex; gap: 18px; padding: 18px 14px 18px 20px; background: linear-gradient(100deg, color-mix(in oklab, var(--tint) 46%, var(--bg)), var(--card) 80%); } .launch-head .panel-cover { width: 92px; } .launch-head .grow { display: flex; flex-direction: column; align-items: start; gap: 4px; } .launch-head h2 { font-size: 21px; line-height: 1.2; font-weight: 750; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.launch-mods { margin: 8px 0; padding: 0 12px; border-radius: var(--radius); background: var(--raised); } .launch-mods summary { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; cursor: pointer; } .launch-mods .option { border-top: 1px solid var(--line); }
 .launch-go { margin-top: auto; min-height: 42px; padding: 0 30px; font-size: 15px; } .launch-body { padding: 14px 20px; overflow-y: auto; } .launch-body .option { padding: 8px 0; } .launch-body .option > .toggle { flex: none; } .launch-body .option select { width: 230px !important; } .launch-body .slider { width: 230px; } .launch-body .segments:first-child { margin-bottom: 8px; } .launch > footer { justify-content: space-between !important; align-items: center; }
 
 /* Menu pendant la partie, dessiné par-dessus le jeu */

@@ -205,6 +205,7 @@ async function main(home: string): Promise<void> {
     if (autoAdd) handlers.addEmulators().catch(background('Recherche des émulateurs'))
     // Rattrape ce qui a changé pendant que RETRO HUB était fermé.
     const scanned = autoAdd || scanOnStart ? handlers.scanFolders().catch(background('Scan au démarrage')) : Promise.resolve()
+    void scanned.then(() => handlers.countInstalledMods()).catch(background('Mods des émulateurs'))
     if (searchPc) void scanned.then(() => handlers.searchPc()).catch(background('Recherche sur l’ordinateur'))
   })
   window.webContents.once('did-finish-load', () => {

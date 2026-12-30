@@ -2,7 +2,7 @@ import type { Friend, ProfileCard, ProfileEdit } from './card'
 import type { EmulatorTuning, GameTuning, LiveSession, RawLine } from './tuning'
 import type { PluginDraft, PluginList } from './plugins'
 import type {
-  DatabaseStatus, UpdateInfo, Check, ModCheck, ModDraft, ModdingState, ModEdit, RomInfo, EmulatorCandidate, EmulatorInput, GameEdit, GameSaves, Prefs, RestoreStep, SaveOverview, ScanProgress, ScanResult, Session, SettingsPatch, Snapshot, ThemeColors
+  DatabaseStatus, UpdateInfo, Check, ModCheck, ModDraft, ModdingState, InstalledMods, ModEdit, RomInfo, EmulatorCandidate, EmulatorInput, GameEdit, GameSaves, Prefs, RestoreStep, SaveOverview, ScanProgress, ScanResult, Session, SettingsPatch, Snapshot, ThemeColors
 } from './types'
 
 /** Contrat unique entre l'interface et le processus principal. */
@@ -118,6 +118,11 @@ export interface RetroHubApi {
   pickSavesDir(): Promise<string | null>
 
   modding(gameId: number): Promise<ModdingState>
+  /** Mods et codes déjà présents dans l'émulateur du jeu ; null si cet émulateur n'est pas pris en charge. */
+  installedMods(gameId: number): Promise<InstalledMods | null>
+  setInstalledMod(gameId: number, id: string, on: boolean): Promise<true>
+  fixInstalledMod(gameId: number, id: string): Promise<true>
+  openInstalledMods(gameId: number): Promise<void>
   /** Fait choisir un mod et décrit son contenu, sans rien installer. */
   inspectMod(folder: boolean): Promise<ModDraft | null>
   pickModTarget(gameId: number): Promise<string | null>
@@ -175,7 +180,7 @@ const methods: Record<ApiMethod, true> = {
   chooseBackground: true, clearBackground: true, saveTheme: true, deleteTheme: true, createCategory: true, renameCategory: true,
   deleteCategory: true, setGameCategories: true, sessions: true, saveOverview: true, gameSaves: true, linkSave: true, unlinkSave: true,
   createBackup: true, previewRestore: true, restoreBackup: true, deleteBackup: true, revealBackup: true, pickSavesDir: true,
-  modding: true, inspectMod: true, pickModTarget: true, addMod: true, updateMod: true, deleteMod: true, saveModProfile: true, deleteModProfile: true,
+  modding: true, installedMods: true, setInstalledMod: true, fixInstalledMod: true, openInstalledMods: true, inspectMod: true, pickModTarget: true, addMod: true, updateMod: true, deleteMod: true, saveModProfile: true, deleteModProfile: true,
   checkMods: true, applyMods: true, romInfo: true, createPatch: true,
   plugins: true, inspectPlugin: true, installPlugin: true, enablePlugin: true, disablePlugin: true, uninstallPlugin: true, runPluginCommand: true,
   databaseStatus: true, optimizeDatabase: true, exportDatabase: true, setUpdateSource: true, pickUpdateFolder: true, checkUpdate: true, downloadUpdate: true, installUpdate: true, chooseDirectory: true, openDirectory: true, markNotificationsRead: true, clearNotifications: true

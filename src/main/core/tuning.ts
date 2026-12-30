@@ -63,7 +63,10 @@ export class TuningManager {
   private async requireFree(emulator: Emulator, files: Files): Promise<void> {
     if (this.busy(files) || await this.isOpen(emulator.exePath)) throw new UserError('EMULATOR_OPEN', `Fermez ${emulator.name} avant de changer ses réglages : il les remplacerait en se fermant.`)
   }
-  private secure(path: string): void {
+  /** Fichier principal d'un émulateur ; null s'il ne l'a pas encore créé. */
+  mainFile(emulator: Emulator): IniFile | null { const driver = this.driver(emulator); try { return driver ? this.open(driver, emulator).file('main') : null } catch { return null } }
+  async requireClosed(emulator: Emulator): Promise<void> { await this.requireFree(emulator, this.open(this.driver(emulator)!, emulator)) }
+  secure(path: string): void {
     mkdirSync(this.originals, { recursive: true })
     const mark = createHash('sha1').update(path.toLowerCase()).digest('hex').slice(0, 8)
     keepOriginal(path, join(this.originals, `${basename(path, extname(path))}-${mark}${extname(path)}`))
@@ -184,7 +187,7 @@ export class TuningManager {
   }
   private presetValues(driver: TuningDriver | null, preset: PresetId): Values { return preset === 'none' || !driver ? {} : driver.presets[preset] }
 
-  private async titleId(game: Game): Promise<string | null> { return game.platformId === '3ds' ? (await read3dsHeader(game.path))?.titleId.toUpperCase() ?? null : game.platformId === 'switch' ? switchTitleId(game.path) : null }
+  async titleId(game: Game): Promise<string | null> { return game.platformId === '3ds' ? (await read3dsHeader(game.path))?.titleId.toUpperCase() ?? null : game.platformId === 'switch' ? switchTitleId(game.path) : null }
 
   async gameView(game: Game, emulator: Emulator, running: boolean): Promise<GameTuning> {
     const driver = this.driver(emulator)

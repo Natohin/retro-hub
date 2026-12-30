@@ -21,6 +21,7 @@ import { slug, type ModManager } from './core/mods'
 import type { Unpacker } from './core/packed'
 import { PATCH_EXTENSIONS } from './core/patches'
 import type { PluginManager } from './core/plugins'
+import { InstalledModsManager } from './core/installed'
 import { checkSource, downloadUpdate, findUpdate, isIntact } from './core/updates'
 import { UserError } from './core/errors'
 import { ProfileSharer, type SharedFile } from './core/share'
@@ -62,11 +63,14 @@ export interface Background {
   scanFolders(folders?: string[]): Promise<void>
   addEmulators(folders?: string[]): Promise<number>
   refreshShare(): Promise<void>
+  countInstalledMods(): Promise<void>
   fillSaveDirs(): void
 }
 
 export function createHandlers(s: Services): RetroHubApi & Background {
   const { library, config, scanner, launcher, platforms, presets, saves, mods, plugins, tuning, live } = s
+  const installed = new InstalledModsManager(tuning, join(s.home, 'database', 'reglages-origine'))
+  let installedCounts: Record<number, number> = {}
   let downloading: Promise<true> | null = null
   let update: { source: string; info: UpdateInfo; path: string | null } | null = null
 
@@ -319,7 +323,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       return {
         version: app.getVersion(), home: s.home, platforms, games: library.games(), emulators: library.emulators(), folders: library.folders(),
         ignoredCount: library.ignored().length, notifications: library.notifications(), settings: config.get(),
-        moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), update: update?.info ?? null, profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
+        moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), installedCounts, update: update?.info ?? null, profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
         scan: scanner.progress, searchingPc, shareUrl: shareUrl(), preparing: s.unpacker.current, runningGameIds: launcher.runningIds()
       }
     },
@@ -694,6 +698,27 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       const folder = saves.path(integer(id))
       if (!existsSync(folder)) fail(`Copie introuvable : ${folder}`)
       shell.showItemInFolder(folder)
+    },
+    async installedMods(gameId) {
+      const game = library.game(integer(gameId))
+      const emulator = launcher.emulatorFor(game)
+      const found = emulator && await installed.view(game, emulator)
+      const count = found?.items.length ?? 0
+      if (count !== (installedCounts[game.id] ?? 0)) { installedCounts = { ...installedCounts, [game.id]: count }; s.changed() }
+      return found
+    },
+    async setInstalledMod(gameId, id, on) { await installed.set(...played(gameId), text(id, 'Mod', 500), on === true); s.changed(); return true },
+    async fixInstalledMod(gameId, id) { await installed.fix(...played(gameId), text(id, 'Mod', 500)); s.changed(); return true },
+    async openInstalledMods(gameId) { const problem = await shell.openPath(await installed.folder(...played(gameId))); if (problem) fail(`Ouverture impossible : ${problem}`) },
+    async countInstalledMods() {
+      const counts: Record<number, number> = {}
+      for (const game of library.games()) {
+        if (game.missing) continue
+        const emulator = launcher.emulatorFor(game)
+        const count = emulator ? (await installed.view(game, emulator).catch(() => null))?.items.length ?? 0 : 0
+        if (count) counts[game.id] = count
+      }
+      if (JSON.stringify(counts) !== JSON.stringify(installedCounts)) { installedCounts = counts; s.changed() }
     },
     async modding(gameId) { return mods.state(library.game(integer(gameId)).id) },
     async inspectMod(folder) {

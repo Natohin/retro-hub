@@ -1,7 +1,7 @@
 import { Play, Settings2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { sameValue, SOURCES, VOLUME, type GameTuning } from '@shared/tuning'
-import type { Game } from '@shared/types'
+import type { Game, InstalledMods, Result } from '@shared/types'
 import { useStore } from '../store'
 import { Cover } from './GameCard'
 import { Slider, TuningControl } from './TuningField'
@@ -11,11 +11,22 @@ export function LaunchMenu({ game }: { game: Game }): ReactNode {
   const { call, launch, openTuning, platform, platformName } = useStore()
   const dialog = useRef<HTMLDialogElement>(null)
   const [tuning, setTuning] = useState<GameTuning | null>(null)
+  const [mods, setMods] = useState<InstalledMods | null>(null)
+  const [problem, setProblem] = useState('')
   const saving = useRef<Promise<unknown>>(Promise.resolve())
   const close = (): void => launch(null)
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal() }, [])
   useEffect(() => { void call('gameTuning', game.id).then((t) => { if (t) setTuning(t) }) }, [call, game.id])
-  const keep = (work: Promise<GameTuning | undefined>): void => { saving.current = work.then((t) => { if (t) setTuning(t) }) }
+  useEffect(() => { void call('installedMods', game.id).then((m) => { if (m?.items.length) setMods(m) }) }, [call, game.id])
+  const wait = (work: Promise<unknown>): void => { saving.current = Promise.all([saving.current, work]) }
+  const keep = (work: Promise<GameTuning | undefined>): void => wait(work.then((t) => { if (t) setTuning(t) }))
+  const setMod = (id: string, on: boolean): void => wait((async () => {
+    // Un message ordinaire passerait sous ce menu : l'erreur est affichée dedans.
+    const result = (await window.retrohub.invoke('setInstalledMod', [game.id, id, on])) as Result<true>
+    setProblem(result.ok ? '' : result.message)
+    const next = await call('installedMods', game.id)
+    if (next) setMods(next)
+  })())
   const set = (option: string, value: string): void => {
     if (!tuning) return
     const layer = option === VOLUME && tuning.volume.source !== 'profile' ? 'game' : tuning.activeId
@@ -44,6 +55,10 @@ export function LaunchMenu({ game }: { game: Game }): ReactNode {
           <div className="option"><span><b>Volume du jeu</b><span className="quiet">{SOURCES[tuning.volume.source]}</span></span><Slider label="Volume du jeu" value={tuning.volume.value} min={0} max={100} unit=" %" onCommit={(v) => set(VOLUME, String(v))} /></div>
           {fullscreen && <div className="option"><b>Affichage</b><div className="segments small" role="radiogroup" aria-label="Affichage">
             <button role="radio" aria-checked={isFull === true} onClick={() => set(fullscreen.id, fullscreen.on!)}>Plein écran</button><button role="radio" aria-checked={!isFull} onClick={() => set(fullscreen.id, fullscreen.off!)}>Fenêtre</button></div></div>}
+          {mods && <details className="launch-mods" open><summary><b>Mods et codes</b><span className="quiet">{mods.items.filter((m) => m.enabled).length} actif(s) sur {mods.items.length}</span></summary>
+            {problem && <p className="warning" role="alert">{problem}</p>}
+            {mods.items.map((m) => <div key={m.id} className="option"><span><b>{m.name}</b>{m.problem ? <span className="quiet">{m.problem} Voir la page Modding.</span> : <span className="quiet">{m.kind === 'code' ? 'Code de triche' : 'Mod'}</span>}</span>
+              <input type="checkbox" role="switch" className="toggle" aria-label={`Activer ${m.name}`} disabled={m.problem !== null} checked={m.enabled} onChange={() => setMod(m.id, !m.enabled)} /></div>)}</details>}
           {quick.map((o) => <div key={o.id} className="option"><b>{o.label}</b><TuningControl option={o} value={tuning.resolved[o.id]!.value} keyStyle={tuning.keyStyle} onChange={(v) => set(o.id, v)} /></div>)}
           {tuning.problem && <p className="quiet">{tuning.problem}</p>}
         </>}

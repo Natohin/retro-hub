@@ -284,6 +284,8 @@ export interface Snapshot {
   /** Jeux dont un profil de mods est appliqué. */
   moddedGameIds: number[]
   modCounts: Record<number, number>
+  /** Mods et codes trouvés dans les émulateurs, par jeu. */
+  installedCounts: Record<number, number>
   settings: Settings
   profiles: Profile[]
   categories: Category[]
@@ -351,6 +353,20 @@ export interface ModHistoryEntry {
   action: string
   detail: string
 }
+
+/** Mod ou code de triche déjà présent dans les dossiers d'un émulateur. */
+export interface InstalledMod {
+  id: string
+  kind: 'code' | 'mod'
+  name: string
+  detail: string
+  enabled: boolean
+  /** Raison pour laquelle l'émulateur l'ignore. */
+  problem: string | null
+  /** RETRO HUB sait le ranger au bon endroit. */
+  fixable: boolean
+}
+export interface InstalledMods { emulatorName: string; items: InstalledMod[] }
 
 export interface ModdingState {
   mods: Mod[]
