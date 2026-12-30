@@ -28,6 +28,8 @@ export interface PadInfo {
   axes: number
   buttons: number
   hats: number
+  /** Numéro dans l'ancienne interface de Windows (Snes9x) ; -1 : absente. */
+  winmm?: number
 }
 export interface PadState { id: number; b: number; a: number[]; rb: number[]; ra: number[]; rh: number[] }
 
@@ -155,6 +157,8 @@ const DS = [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,start:Start,select:Se
 const dsMap = map(`a=east;b=south;x=north;y=west;l=lb;r=rb;start=start;select=back;${crossOrStick};stylus=rs;touch=rt r3`)
 const PLAYSTATION = [...buttons('Boutons', 'cross:Croix,circle:Rond,square:Carré,triangle:Triangle,l1:L1,r1:R1,l2:L2,r2:R2,l3:L3,r3:R3,start:Start,select:Select'), ...CROSS, ...sticks('left-stick:Joystick gauche,right-stick:Joystick droit')]
 const psMap = map(`cross=south;circle=east;square=west;triangle=north;l1=lb;r1=rb;l2=lt;r2=rt;l3=l3;r3=r3;start=start;select=back;${cross};left-stick=ls;right-stick=rs`)
+const N3DS = [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,zl:ZL,zr:ZR,start:Start,select:Select,home:Home'), ...CROSS, ...sticks('left-stick:Pad circulaire,right-stick:Joystick C'), ...TOUCH]
+const n3dsMap = map(`a=east;b=south;x=north;y=west;l=lb;r=rb;zl=lt;zr=rt;start=start;select=back;home=guide;${cross};left-stick=ls;right-stick=rs`)
 const base = { dead: null, deadDefault: 10, invert: false, stickFromPad: false, most: 1 } as const
 const dolphin = { driver: 'dolphin', dead: 'each', deadDefault: 8, invert: true, stickFromPad: true, most: 3, players: 4 } as const
 
@@ -191,14 +195,30 @@ export const PAD_TARGETS: PadTarget[] = [
   },
   {
     ...base, id: '3ds', shape: '3ds', driver: 'lime3ds', name: 'Commandes 3DS', platforms: ['3ds'], dead: 'each',
-    controls: [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,zl:ZL,zr:ZR,start:Start,select:Select,home:Home'), ...CROSS, ...sticks('left-stick:Pad circulaire,right-stick:Joystick C'), ...TOUCH],
-    defaults: map(`a=east;b=south;x=north;y=west;l=lb;r=rb;zl=lt;zr=rt;start=start;select=back;home=guide;${cross};left-stick=ls;right-stick=rs`),
+    controls: N3DS, defaults: n3dsMap,
     note: 'Lime3DS ne sait pas inverser un axe de joystick.'
+  },
+  ...(['azahar', 'citra'] as const).map((driver): PadTarget => ({
+    ...base, id: `3ds-${driver}`, shape: '3ds', driver, name: 'Commandes 3DS', platforms: ['3ds'], dead: 'each', controls: N3DS, defaults: n3dsMap, note: 'Cet émulateur ne sait pas inverser un axe de joystick.'
+  })),
+  ...(['mesen', 'snes9x'] as const).map((driver): PadTarget => ({
+    ...base, id: `snes-${driver}`, shape: 'snes', driver, name: 'Manette Super Nintendo', platforms: ['snes'], players: 2, controls: [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,start:Start,select:Select'), ...CROSS],
+    defaults: map(`a=east;b=south;x=north;y=west;l=lb;r=rb;start=start;select=back;${cross}`), note: driver === 'mesen' ? 'Mesen garde aussi ses propres touches : le profil s’ajoute à elles.' : 'Snes9x n’accepte qu’un bouton par commande.'
+  })),
+  {
+    ...base, id: 'nes', driver: 'mesen', name: 'Manette NES', platforms: ['nes'], players: 2, controls: [...buttons('Boutons', 'a:A,b:B,start:Start,select:Select'), ...CROSS], defaults: map(`a=east;b=south;start=start;select=back;${cross}`)
+  },
+  {
+    ...base, id: 'gba-mesen', shape: 'gba', driver: 'mesen', name: 'Commandes Game Boy', platforms: ['gba', 'gb', 'gbc'],
+    controls: [...buttons('Boutons', 'a:A,b:B,l:L,r:R,start:Start,select:Select'), ...CROSS], defaults: map(`a=east;b=south;l=lb;r=rb;start=start;select=back;${cross}`)
+  },
+  {
+    ...base, id: 'sms', driver: 'mesen', name: 'Manette Master System', platforms: ['mastersystem'], players: 2, controls: [...buttons('Boutons', 'b:1,a:2,start:Pause'), ...CROSS], defaults: map(`b=south;a=east;start=start;${cross}`)
   },
   { ...base, id: 'ds-melon', shape: 'ds', driver: 'melonds', name: 'Commandes DS', platforms: ['nds'], controls: DS, defaults: dsMap, most: 2, note: 'melonDS accepte un bouton et un axe par commande.' },
   { ...base, id: 'ds-desmume', shape: 'ds', driver: 'desmume', name: 'Commandes DS', platforms: ['nds'], controls: DS, defaults: { ...dsMap, ...map(cross) }, note: 'DeSmuME n’accepte qu’un bouton par commande.' },
   {
-    ...base, id: 'gba', driver: 'mgba', name: 'Commandes Game Boy', platforms: ['gba', 'gb', 'gbc'], most: 3,
+    ...base, id: 'gba', shape: 'gba', driver: 'mgba', name: 'Commandes Game Boy', platforms: ['gba', 'gb', 'gbc'], most: 3,
     controls: [...buttons('Boutons', 'a:A,b:B,l:L,r:R,start:Start,select:Select'), ...CROSS], defaults: map(`a=east;b=south;l=lb;r=rb;start=start;select=back;${crossOrStick}`)
   },
   {
@@ -321,7 +341,8 @@ export interface SeenPad { key: string; name: string; family: PadFamily; known: 
 export interface PadsView {
   /** Pourquoi les manettes ne peuvent pas être lues ; null si tout va bien. */
   problem: string | null
-  emulators: { id: number; name: string; driver: string | null; targets: string[]; platforms: string[] }[]
+  /** « self » : l'émulateur reconnaît lui-même les manettes courantes. */
+  emulators: { id: number; name: string; driver: string | null; self: boolean; targets: string[]; platforms: string[] }[]
   profiles: PadProfile[]
   /** Place des boutons indiquée pour un modèle. */
   layouts: Record<string, PadLayout>

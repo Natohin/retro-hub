@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { TuningDriver } from '@shared/tuning-drivers'
 
-const SIGN = { compact: '=', spaced: ' = ', nocash: ' == ' } as const
+const SIGN = { compact: '=', spaced: ' = ', nocash: ' == ', json: '' } as const
 
 /**
  * Fichier de réglages d'un émulateur. Tout ce qui n'est pas changé reste identique, octet par octet :
@@ -98,6 +98,40 @@ export class IniFile {
     renameSync(temporary, this.path)
   }
 }
+
+/**
+ * Même chose pour un fichier JSON (Mesen). Section : « Snes.Port1.Mapping4 » ; valeur : le texte exact, guillemets compris.
+ * Seules les lignes existantes changent, le reste du fichier n'est pas touché.
+ */
+export class JsonFile {
+  private text: string
+  constructor(readonly path: string) { this.text = readFileSync(path, 'latin1') }
+
+  /** Parcourt le fichier et donne la place de chaque valeur simple. */
+  private *walk(): Generator<{ section: string; key: string; start: number; end: number }> {
+    const { text } = this, token = /"(?:[^"\\]|\\.)*"|[{}[\],:]|[^\s{}[\],:"]+/g
+    const path: string[] = [], lists: boolean[] = []
+    let key = '', match: RegExpExecArray | null, wants = false
+    while ((match = token.exec(text))) {
+      const [word] = match
+      if (word === '{' || word === '[') { if (lists.length) path.push(key); lists.push(word === '['); key = ''; wants = false }
+      else if (word === '}' || word === ']') { lists.pop(); path.pop(); wants = false }
+      else if (word === ':') wants = true
+      else if (word === ',') wants = false
+      else if (wants) { yield { section: path.join('.'), key, start: match.index, end: match.index + word.length }; wants = false }
+      else if (!lists.at(-1) && word.startsWith('"')) key = word.slice(1, -1)
+    }
+  }
+  private find(section: string, key: string): { start: number; end: number } | null { for (const at of this.walk()) if (at.section === section && at.key === key) return at; return null }
+  get(section: string, key: string): string | null { const at = this.find(section, key); return at && this.text.slice(at.start, at.end) }
+  set(section: string, key: string, value: string | null): void { const at = this.find(section, key); if (at && value !== null) this.text = this.text.slice(0, at.start) + value + this.text.slice(at.end) }
+  dropEmpty(): void { /* aucune section n'est ajoutée */ }
+  has(section: string): boolean { for (const at of this.walk()) if (at.section === section) return true; return false }
+  entries(): { section: string; key: string; value: string }[] { return [...this.walk()].map(({ section, key, start, end }) => ({ section, key, value: this.text.slice(start, end) })) }
+  save(): void { const temporary = `${this.path}.retrohub`; writeFileSync(temporary, this.text, 'latin1'); renameSync(temporary, this.path) }
+}
+export type SettingsFile = IniFile | JsonFile
+export const settingsFile = (path: string, style: TuningDriver['style']): SettingsFile => (style === 'json' ? new JsonFile(path) : new IniFile(path, style))
 
 /** Garde une copie du fichier tel qu'il était avant le premier changement fait par RETRO HUB. */
 export function keepOriginal(path: string, copy: string): void { if (!existsSync(copy)) copyFileSync(path, copy) }

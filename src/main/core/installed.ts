@@ -3,7 +3,7 @@ import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { Emulator, Game, InstalledMod, InstalledMods } from '@shared/types'
 import { UserError } from './errors'
-import type { IniFile } from './ini'
+import type { SettingsFile } from './ini'
 import type { TuningManager } from './tuning'
 
 const utf8 = (latin1: string): string => Buffer.from(latin1, 'latin1').toString('utf8')
@@ -44,19 +44,19 @@ const unquote = (value: string): string => (value.length > 1 && value.startsWith
 const EXEFS = new Set(['main', 'main.npdm', 'rtld', 'sdk', ...Array.from({ length: 10 }, (_, i) => `subsdk${i}`)])
 
 /** Position du jeu dans la liste d'Eden, 0 s'il n'y est pas. */
-const edenSlot = (ini: IniFile, titleId: string): number => {
+const edenSlot = (ini: SettingsFile, titleId: string): number => {
   const wanted = BigInt(`0x${titleId}`).toString()
   const count = Number(ini.get(EDEN, 'size') ?? 0)
   for (let i = 1; i <= count; i++) if (ini.get(EDEN, `${i}\\title_id`) === wanted) return i
   return 0
 }
-export function edenDisabled(ini: IniFile, titleId: string): string[] {
+export function edenDisabled(ini: SettingsFile, titleId: string): string[] {
   const slot = edenSlot(ini, titleId)
   const count = slot ? Number(ini.get(EDEN, `${slot}\\disabled\\size`) ?? 0) : 0
   return Array.from({ length: count }, (_, j) => utf8(unquote(ini.get(EDEN, `${slot}\\disabled\\${j + 1}\\d`) ?? ''))).filter(Boolean)
 }
 /** Ce qu'Eden garde désactivé (mises à jour, mods absents) reste dans la liste. */
-export function switchEdenMod(ini: IniFile, titleId: string, name: string, on: boolean): void {
+export function switchEdenMod(ini: SettingsFile, titleId: string, name: string, on: boolean): void {
   const old = edenDisabled(ini, titleId)
   const next = on ? old.filter((n) => n !== name) : [...new Set([...old, name])]
   let slot = edenSlot(ini, titleId)
@@ -113,7 +113,7 @@ export class InstalledModsManager {
     return items
   }
 
-  private async eden({ folder, ini, titleId }: { folder: string; ini: IniFile; titleId: string }): Promise<InstalledMod[]> {
+  private async eden({ folder, ini, titleId }: { folder: string; ini: SettingsFile; titleId: string }): Promise<InstalledMod[]> {
     const off = new Set(edenDisabled(ini, titleId))
     const items: InstalledMod[] = []
     for (const entry of await list(folder)) {

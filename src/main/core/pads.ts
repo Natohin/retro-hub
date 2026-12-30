@@ -8,6 +8,7 @@ import {
 } from '@shared/pads'
 import { DOLPHIN_ORIGINAL, EXACT, type PointerAim } from '@shared/pointer'
 import type { Emulator, Game } from '@shared/types'
+import { SELF_PADS } from '@shared/tuning-drivers'
 import { gameCode } from './codes'
 import type { Library } from './database'
 import { UserError } from './errors'
@@ -98,7 +99,7 @@ export class PadManager {
   view(): PadsView {
     return {
       problem: null, profiles: this.library.padProfiles(), choices: this.library.padChoices(), layouts: this.library.padLayouts(), seen: this.library.seenPads(), prefs: this.prefs(),
-      emulators: this.library.emulators().map((e) => { const driver = this.tuning.driver(e)?.id ?? null; const platforms = e.platforms.map((p) => p.platformId); return { id: e.id, name: e.name, driver, platforms, targets: targetsOf(driver).filter((t) => t.platforms.some((p) => platforms.includes(p))).map((t) => t.id) } })
+      emulators: this.library.emulators().map((e) => { const driver = this.tuning.driver(e)?.id ?? null; const platforms = e.platforms.map((p) => p.platformId); return { id: e.id, name: e.name, driver, self: this.tuning.presetId(e) in SELF_PADS, platforms, targets: targetsOf(driver).filter((t) => t.platforms.some((p) => platforms.includes(p))).map((t) => t.id) } })
     }
   }
   follow(on: boolean): void {
@@ -247,7 +248,7 @@ export class PadManager {
     const saved = await this.savedFor(game)
     const none: Decision = { targets: targets.map((t) => t.id), target: null, pad: null, choice: null, using: 'none', profileName: '', profiles: [], others: [], pointer: driver === 'dolphin' && game.platformId === 'wii', calibrated: saved.aim !== null, note: '', info: null, all: [], data: null, seats: [] }
     const target = targets.find((t) => t.id === saved.target) ?? targets[0]
-    if (!target) return { ...none, note: driver ? '' : `${emulator.name} gère lui-même ses manettes.` }
+    if (!target) return { ...none, note: driver ? '' : this.tuning.presetId(emulator) in SELF_PADS ? `${emulator.name} reconnaît lui-même les manettes courantes : branchez-la avant de lancer.` : `RETRO HUB ne sait pas régler les manettes de ${emulator.name} : cela se fait dans cet émulateur.` }
     let all: PadInfo[]
     try { all = await this.reader.list(PAD_WRITERS[target.driver]!.hints) } catch (error) { this.log('Lecture des manettes', error); return { ...none, target: target.id, note: (error as Error).message } }
     this.note(all)

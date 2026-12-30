@@ -420,7 +420,58 @@ const ppsspp: PadWriter = {
   }
 }
 
-export const PAD_WRITERS: Record<string, PadWriter> = { dolphin, lime3ds, eden, melonds, mgba, desmume, nogba, pcsx2, duckstation, ppsspp }
+// ─── Mesen et Snes9x ───────────────────────────────────────
+/** Mesen lit XInput pour les manettes Xbox et DirectInput pour les autres ; chacun a ses numéros. */
+const MESEN_XINPUT: Record<string, number> = { up: 1, down: 2, left: 3, right: 4, start: 5, back: 6, l3: 7, r3: 8, lb: 9, rb: 10, south: 13, east: 14, west: 15, north: 16, lt: 17, rt: 18, 'ry-': 19, 'ry+': 20, 'rx-': 21, 'rx+': 22, 'ly-': 23, 'ly+': 24, 'lx-': 25, 'lx+': 26 }
+/** Axes de DirectInput dans l'ordre de SDL : X, Y, Z, RX, RY, RZ ; numéros vers le moins puis vers le plus. */
+const MESEN_AXES: [number, number][] = [[2, 3], [0, 1], [8, 9], [6, 7], [4, 5], [10, 11]]
+const mesenCode = (ctx: PadContext, input: string | undefined): number => {
+  if (!input) return 0
+  if (isXInput(ctx.pad)) { const n = MESEN_XINPUT[input]; return n ? 0x1000 + indexAmong(ctx, isXInput) * 0x100 + n : 0 }
+  const raw = rawOf(mappedRaw(ctx.pad), input), head = 0x2000 + indexAmong(ctx, (p) => !isXInput(p)) * 0x100
+  return raw?.kind === 'button' ? head + 16 + raw.n : raw?.kind === 'hat' && raw.n === 0 ? head + { n: 12, s: 13, e: 14, w: 15 }[raw.way] : raw?.kind === 'axis' && MESEN_AXES[raw.n] ? head + MESEN_AXES[raw.n]![raw.sign === '-' ? 0 : 1] : 0
+}
+const MESEN_PORTS: Record<string, (player: number) => [string, string][]> = {
+  'snes-mesen': (n) => [[`Snes.Port${n}`, 'SnesController']], nes: (n) => [[`Nes.Port${n}`, 'NesController']], sms: (n) => [[`Sms.Port${n}`, 'SmsController']], 'gba-mesen': () => [['Gba.Controller', 'GbaController'], ['Gameboy.Controller', 'GameboyController']]
+}
+const mesen: PadWriter = {
+  hints: ['SDL_JOYSTICK_HIDAPI=0', 'SDL_JOYSTICK_RAWINPUT=0', 'SDL_JOYSTICK_WGI=0'],
+  // Il propose des touches Xbox d'office ; le quatrième jeu de touches, libre, reçoit les nôtres sans rien enlever.
+  bound: () => false,
+  lines(target, data, ctx) {
+    const lines: PadLine[] = []
+    for (const [port, type] of MESEN_PORTS[target.id]!(playerOf(ctx))) {
+      if (ctx.get('main', port, 'Type') === '"None"') lines.push({ file: 'main', section: port, key: 'Type', value: quoted(type) })
+      each(target, data, (id, [input]) => lines.push({ file: 'main', section: `${port}.Mapping4`, key: capital(id), value: String(mesenCode(ctx, input)) }))
+    }
+    return lines
+  }
+}
+/** Axes de Windows (winmm) dans l'ordre de SDL : X, Y, Z, U, V, R ; noms vers le moins puis vers le plus. */
+const SNES9X_AXES: [string, string][] = [['Left', 'Right'], ['Up', 'Down'], ['Z Up', 'Z Down'], ['U Up', 'U Down'], ['V Up', 'V Down'], ['R Up', 'R Down']]
+const snes9x: PadWriter = {
+  hints: desmume.hints,
+  refuse: (ctx) => (ctx.pad.winmm === -1 ? 'Snes9x ne voit pas cette manette : il ne lit que celles de l’ancienne interface de Windows.' : null),
+  bound: (ctx) => /^\(J/.test(ctx.get('main', 'Controls\\Win', `Joypad${playerOf(ctx)}:B`) ?? ''),
+  lines(target, data, ctx) {
+    const table = mappedRaw(ctx.pad), head = `(J${(ctx.pad.winmm ?? 0).toString(16)})`
+    const lines: PadLine[] = []
+    const put = (key: string, value: string): void => { lines.push({ file: 'main', section: 'Controls\\Win', key: `Joypad${playerOf(ctx)}:${key}`, value }) }
+    put('Enabled', 'TRUE')
+    let hat = true
+    each(target, data, (id, [input]) => {
+      const raw = input ? rawOf(table, input) : null
+      if (HAT_WAYS[id]) hat &&= raw?.kind === 'hat' && raw.n === 0 && raw.way === HAT_WAYS[id]
+      put(capital(id), raw?.kind === 'button' ? `${head}Button ${raw.n}` : raw?.kind === 'hat' && raw.n === 0 ? `${head}POV ${capital(HAT_NAMES[raw.way])}` : raw?.kind === 'axis' && SNES9X_AXES[raw.n] ? head + SNES9X_AXES[raw.n]![raw.sign === '-' ? 0 : 1] : 'Unassigned')
+    })
+    // La croix d'une manette ne donne qu'une direction à la fois : les diagonales ont leur propre commande.
+    for (const [key, name] of [['Left+Up', 'Up Left'], ['Right+Up', 'Up Right'], ['Right+Down', 'Dn Right'], ['Left+Down', 'Dn Left']]) put(key!, hat ? `${head}POV ${name}` : 'Unassigned')
+    return lines
+  }
+}
+const HAT_WAYS: Record<string, string> = { up: 'n', right: 'e', down: 's', left: 'w' }
+
+export const PAD_WRITERS: Record<string, PadWriter> = { azahar: lime3ds, citra: lime3ds, mesen, snes9x, dolphin, lime3ds, eden, melonds, mgba, desmume, nogba, pcsx2, duckstation, ppsspp }
 export const writePad = (targetId: string, data: PadData, ctx: PadContext): PadLine[] => { const target = targetById(targetId)!; return PAD_WRITERS[target.driver]!.lines(target, data, ctx) }
 
 // ─── Vibration ─────────────────────────────────────────────

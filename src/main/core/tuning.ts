@@ -11,7 +11,7 @@ import type { Emulator, EmulatorPreset, Game } from '@shared/types'
 import type { Library } from './database'
 import { matchPreset } from './emulators'
 import { UserError } from './errors'
-import { IniFile, keepOriginal } from './ini'
+import { settingsFile, type SettingsFile, keepOriginal } from './ini'
 import { read3dsHeader } from './n3ds'
 import { switchTitleId } from './switch'
 
@@ -48,6 +48,7 @@ export class TuningManager {
   }
 
   // ─── Fichiers ────────────────────────────────────────────
+  presetId(emulator: Emulator): string { return matchPreset(emulator.exePath, this.presets).presetId ?? '' }
   driver(emulator: Emulator): TuningDriver | null {
     const driver = driverFor(matchPreset(emulator.exePath, this.presets).presetId)
     if (!driver?.newer || !this.contains(emulator.exePath, driver.newer.marker)) return driver
@@ -87,7 +88,7 @@ export class TuningManager {
     if (this.busy(files) || await this.isOpen(emulator.exePath)) throw new UserError('EMULATOR_OPEN', `Fermez ${emulator.name} avant de changer ses réglages : il les remplacerait en se fermant.`)
   }
   /** Fichier principal d'un émulateur ; null s'il ne l'a pas encore créé. */
-  mainFile(emulator: Emulator): IniFile | null { const driver = this.driver(emulator); try { return driver ? this.open(driver, emulator).file('main') : null } catch { return null } }
+  mainFile(emulator: Emulator): SettingsFile | null { const driver = this.driver(emulator); try { return driver ? this.open(driver, emulator).file('main') : null } catch { return null } }
   async requireClosed(emulator: Emulator): Promise<void> { await this.requireFree(emulator, this.open(this.driver(emulator)!, emulator)) }
   secure(path: string): void {
     mkdirSync(this.originals, { recursive: true })
@@ -252,11 +253,11 @@ export class TuningManager {
   }
 
   /** Réglages que l'émulateur garde lui-même pour ce jeu (Eden, Lime3DS). */
-  private async ownFile(driver: TuningDriver, emulator: Emulator, game: Game): Promise<IniFile | null> {
+  private async ownFile(driver: TuningDriver, emulator: Emulator, game: Game): Promise<SettingsFile | null> {
     const id = driver.perGame ? await this.titleId(game) : null
     if (!id) return null
     const path = this.locate(driver.perGame!, emulator.exePath).replace('{id}', id)
-    return existsSync(path) ? new IniFile(path, driver.style) : null
+    return existsSync(path) ? settingsFile(path, driver.style) : null
   }
 
   /** « layer » : 'game', ou le numéro d'un profil. null enlève la valeur, qui redevient celle du niveau au-dessus. */
@@ -370,13 +371,13 @@ export class TuningManager {
     for (const path of new Set(changes.map((c) => c.path))) {
       if (existsSync(path)) this.secure(path)
       else { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, '') }
-      const file = new IniFile(path, driver.style)
+      const file = settingsFile(path, driver.style)
       for (const c of changes) if (c.path === path) { file.set(c.section, c.key, c.written); if (driver.qt) file.set(c.section, `${c.key}\\default`, 'false') }
       file.save()
     }
     // Relu sur le disque : ce qui n'y est pas n'est pas annoncé.
     const again = new Files(driver, files.paths)
-    written(controls.filter((c) => { const own2 = own?.get(c.section, `${c.key}\\use_global`) === 'false'; return !sameValue((own2 ? new IniFile(own!.path, driver.style) : again.file(c.file))?.get(c.section, c.key) ?? '', changes.find((x) => x.section === c.section && x.key === c.key && (own2 ? x.path === own!.path : x.path === files.paths[c.file]))?.written ?? c.value) }).map((c) => c.key))
+    written(controls.filter((c) => { const own2 = own?.get(c.section, `${c.key}\\use_global`) === 'false'; return !sameValue((own2 ? settingsFile(own!.path, driver.style) : again.file(c.file))?.get(c.section, c.key) ?? '', changes.find((x) => x.section === c.section && x.key === c.key && (own2 ? x.path === own!.path : x.path === files.paths[c.file]))?.written ?? c.value) }).map((c) => c.key))
     return args
   }
 
@@ -397,11 +398,11 @@ export class TuningManager {
     const mine = this.applied.find((a) => a.gameId === gameId)
     if (!mine) return
     const moved = mine.changes.flatMap((c) => (c.moved && existsSync(c.moved.path) ? [c.moved] : []))
-    if (moved.length) { const file = new IniFile(moved[0]!.path, moved[0]!.style); for (const m of moved) file.set(m.section, m.key, m.value); file.save() }
+    if (moved.length) { const file = settingsFile(moved[0]!.path, moved[0]!.style); for (const m of moved) file.set(m.section, m.key, m.value); file.save() }
     for (const path of new Set(mine.changes.map((c) => c.path))) {
       if (!existsSync(path)) continue
       const changes = mine.changes.filter((c) => c.path === path)
-      const file = new IniFile(path, changes[0]!.style)
+      const file = settingsFile(path, changes[0]!.style)
       for (const c of changes) {
         const current = file.get(c.section, c.key)
         // Un émulateur qui n'écrit que les différences retire la ligne quand elle vaut sa valeur d'origine.
@@ -485,10 +486,10 @@ function boundKeys(files: Files, { file, section, key }: { file: string; section
 
 /** Fichiers d'un émulateur, ouverts une seule fois. */
 class Files {
-  private readonly opened = new Map<string, IniFile | null>()
+  private readonly opened = new Map<string, SettingsFile | null>()
   constructor(readonly driver: TuningDriver, readonly paths: Record<string, string>) {}
-  file(name: string): IniFile | null {
-    if (!this.opened.has(name)) this.opened.set(name, existsSync(this.paths[name]!) ? new IniFile(this.paths[name]!, this.driver.style) : null)
+  file(name: string): SettingsFile | null {
+    if (!this.opened.has(name)) this.opened.set(name, existsSync(this.paths[name]!) ? settingsFile(this.paths[name]!, this.driver.style) : null)
     return this.opened.get(name)!
   }
   /** Lime3DS range les touches par profil de manette ; on suit celui qui est actif. */
@@ -496,7 +497,7 @@ class Files {
   read(option: TuningOption): string { return this.file(option.file!)?.get(option.section, this.key(option)) ?? option.fallback }
   /** Options que cette version de l'émulateur connaît vraiment. */
   options(): TuningOption[] { return this.driver.options.filter((o) => o.file === null || (this.file(o.file) !== null && (this.driver.sparse || this.file(o.file)!.get(o.section, this.key(o)) !== null))) }
-  write(file: IniFile, section: string, key: string, value: string | null): void {
+  write(file: SettingsFile, section: string, key: string, value: string | null): void {
     file.set(section, key, value)
     if (this.driver.qt && file.get(section, `${key}\\default`) !== null) file.set(section, `${key}\\default`, 'false')
   }

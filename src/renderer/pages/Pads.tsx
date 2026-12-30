@@ -85,7 +85,7 @@ function PadPage({ pad, view, reload }: { pad: Shown; view: PadsView; reload: ()
         </SectionBar>
         {target && info && <Chain pad={pad} target={target} view={view} />}
         {target ? <Mapping key={target.id} pad={pad} target={target} view={view} reload={reload} /> : <p className="empty-line quiet">Aucun émulateur dont RETRO HUB sait régler les manettes. Ajoutez-en un dans la page Émulateurs.</p>}
-        {others.length > 0 && <p className="empty-line quiet">{others.map((e) => e.name).join(', ')} : ces émulateurs gèrent eux-mêmes leurs manettes, RETRO HUB ne change rien.</p>}
+        {([[true, 'reconnaissent eux-mêmes les manettes courantes. RETRO HUB n’y change rien.'], [false, 'ne peuvent pas être réglés par RETRO HUB : leurs manettes se choisissent dans l’émulateur.']] as const).map(([self, text]) => { const those = others.filter((e) => e.self === self); return those.length > 0 && <p key={text} className="empty-line quiet">{those.map((e) => e.name).join(', ')} : ces émulateurs {text}</p> })}
       </section>
     </>
   )
@@ -296,7 +296,7 @@ function Preferences({ view, shown }: { view: PadsView; shown: Shown[] }): React
   return <section className="shelf"><SectionBar icon={<SlidersHorizontal size={18} />} title="Préférences" />
     <label className="option"><span><b>Manette à employer</b><span className="quiet">Joueur 1, quand plusieurs manettes sont branchées.</span></span>
       <select value={prefs.preferred} onChange={(e) => set({ preferred: e.target.value })}><option value="">La première trouvée</option>{[...new Map(shown.map((p) => [p.key, p.name])).entries()].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
-    {[0, 1, 2].map((i) => <label key={i} className="option"><span><b>Joueur {i + 2}</b>{i === 0 && <span className="quiet">Dans Dolphin et Eden jusqu’à quatre joueurs, dans PCSX2 et DuckStation jusqu’à deux.</span>}</span>
+    {[0, 1, 2].map((i) => <label key={i} className="option"><span><b>Joueur {i + 2}</b>{i === 0 && <span className="quiet">Dans Dolphin et Eden jusqu’à quatre joueurs ; dans PCSX2, DuckStation, Mesen et Snes9x jusqu’à deux.</span>}</span>
       <select aria-label={`Manette du joueur ${i + 2}`} value={prefs.others[i]} onChange={(e) => set({ others: prefs.others.map((o, n) => (n === i ? e.target.value : o)) })}><option value="">La manette suivante</option><option value="-">Personne</option>{[...new Map(shown.map((p) => [p.key, p.name])).entries()].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>)}
     {toggle('rumble', 'Vibration des manettes', 'Dans Dolphin, Eden, PCSX2 et DuckStation, au prochain lancement. Les autres émulateurs n’ont pas ce réglage : ils ne vibrent que dans de rares jeux.')}
     {toggle('pauseOnLoss', 'Mettre le jeu en pause si la manette se débranche', 'Il reprend quand elle revient.')}

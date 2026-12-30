@@ -10,6 +10,7 @@ import { gameCode } from '../../src/main/core/codes'
 import { calibrate, DOLPHIN_ORIGINAL, EXACT, gameCursor } from '../../src/shared/pointer'
 import { DEFAULT_LAUNCH } from '../../src/shared/tuning'
 import { DRIVERS } from '../../src/shared/tuning-drivers'
+import { JsonFile } from '../../src/main/core/ini'
 import { tempDir, tempLibrary } from './temp'
 
 const pad = (over: Partial<PadInfo> = {}): PadInfo => ({ id: 1, name: 'PS4 Controller', guid: '03008fe54c050000cc09000000016800', vid: 0x54c, pid: 0x9cc, type: 5, known: true, mapping: '', player: 0, wireless: false, battery: 100, motion: true, axes: 6, buttons: 12, hats: 1, ...over })
@@ -25,6 +26,29 @@ const write = (target: string, info: PadInfo, data?: Partial<PadData>, over: Par
   const lines = writePad(target, { ...defaultData(t, familyOf(info), info.known), ...data }, { pad: info, all: [info], get: () => null, aim: EXACT, ...over })
   return Object.fromEntries(lines.map((l) => [l.section === '' || l.file === 'wiimote' || l.file === 'pad' ? l.key : `${l.section}/${l.key}`, l.value]))
 }
+
+describe('Mesen, Snes9x et la famille de Citra', () => {
+  it('écrit les numéros de Mesen, selon que la manette passe par XInput ou DirectInput', () => {
+    const xbox = write('snes-mesen', XBOX), ps4 = write('snes-mesen', PS4_DINPUT, {}, { all: [XBOX, PS4_DINPUT], player: 2 })
+    expect(xbox['Snes.Port1.Mapping4/A']).toBe(String(0x100e)); expect(xbox['Snes.Port1.Mapping4/Up']).toBe(String(0x1001))
+    // Croix, Rond et la croix directionnelle de la PS4, comme dans le modèle PS4 de Mesen : But2, But3, DPad Up.
+    const port = Object.keys(ps4).find((k) => k.endsWith('/B'))!.slice(0, -2)
+    expect(ps4[`${port}/B`]).toBe(String(0x2011)); expect(ps4[`${port}/A`]).toBe(String(0x2012)); expect(ps4[`${port}/Up`]).toBe(String(0x200c))
+  })
+  it('change le JSON de Mesen sans toucher au reste', () => {
+    const path = join(tempDir(), 'settings.json'), text = '\ufeff{\r\n  "Snes": {\r\n    "Port1": { "Mapping4": { "A": 0, "MouseButtons": null }, "Type": "None" },\r\n    "Autres": [{ "A": 5 }, "a:b"]\r\n  },\r\n  "Chemin": "C:\\\\é \\"x\\"", "A": 7\r\n}'
+    writeFileSync(path, text)
+    const f = new JsonFile(path); expect(f.get('Snes.Port1.Mapping4', 'A')).toBe('0'); expect(f.get('Snes.Port1', 'Type')).toBe('"None"'); expect(f.get('', 'A')).toBe('7'); expect(f.get('Snes.Port1', 'A')).toBeNull()
+    f.set('Snes.Port1.Mapping4', 'A', '4110'); f.set('Snes.Port1', 'Type', '"SnesController"'); f.set('Snes.Port1', 'Absent', '1'); f.save()
+    expect(readFileSync(path, 'utf8')).toBe(text.replace('"A": 0', '"A": 4110').replace('"None"', '"SnesController"'))
+  })
+  it('écrit les noms de Snes9x, diagonales comprises', () => {
+    const ps4 = write('snes-snes9x', { ...PS4_DINPUT, winmm: 2 })
+    expect(ps4).toMatchObject({ 'Controls\\Win/Joypad1:B': '(J2)Button 1', 'Controls\\Win/Joypad1:A': '(J2)Button 2', 'Controls\\Win/Joypad1:Up': '(J2)POV Up', 'Controls\\Win/Joypad1:Left+Down': '(J2)POV Dn Left', 'Controls\\Win/Joypad1:Enabled': 'TRUE' })
+    expect(PAD_WRITERS.snes9x!.refuse!({ pad: { ...PS4_DINPUT, winmm: -1 }, all: [], get: () => null, aim: EXACT })).toContain('Snes9x')
+  })
+  it('écrit la même chose pour Azahar et Citra que pour Lime3DS', () => { for (const id of ['3ds-azahar', '3ds-citra']) expect(write(id, PS4)).toEqual(write(PAD_TARGETS.find((t) => t.driver === 'lime3ds')!.id, PS4)) })
+})
 
 describe('catalogue des manettes', () => {
   it('n’a que des correspondances valables', () => {

@@ -104,10 +104,24 @@ static class Manettes {
     if (p.Known) { IntPtr m = SDL_GetGamepadMapping(p.Handle); mapping = Text(m); if (m != IntPtr.Zero) SDL_free(m); }
     int percent; SDL_GetJoystickPowerInfo(p.Stick, out percent);
     return string.Format(CultureInfo.InvariantCulture,
-      "{{\"id\":{0},\"name\":{1},\"guid\":\"{2}\",\"vid\":{3},\"pid\":{4},\"type\":{5},\"known\":{6},\"mapping\":{7},\"player\":{8},\"wireless\":{9},\"battery\":{10},\"motion\":{11},\"axes\":{12},\"buttons\":{13},\"hats\":{14}}}",
+      "{{\"id\":{0},\"name\":{1},\"guid\":\"{2}\",\"vid\":{3},\"pid\":{4},\"type\":{5},\"known\":{6},\"mapping\":{7},\"player\":{8},\"wireless\":{9},\"battery\":{10},\"motion\":{11},\"axes\":{12},\"buttons\":{13},\"hats\":{14},\"winmm\":{15}}}",
       p.Id, Quote(Text(p.Known ? SDL_GetGamepadName(p.Handle) : SDL_GetJoystickName(p.Stick))), Hex(SDL_GetJoystickGUID(p.Stick)), SDL_GetJoystickVendor(p.Stick), SDL_GetJoystickProduct(p.Stick),
       p.Known ? SDL_GetRealGamepadType(p.Handle) : 0, p.Known ? "true" : "false", Quote(mapping), SDL_GetJoystickPlayerIndex(p.Stick), SDL_GetJoystickConnectionState(p.Stick) == 2 ? "true" : "false", percent,
-      p.Known && SDL_GamepadHasSensor(p.Handle, 1) && SDL_GamepadHasSensor(p.Handle, 2) ? "true" : "false", p.Axes, p.Buttons, p.Hats);
+      p.Known && SDL_GamepadHasSensor(p.Handle, 1) && SDL_GamepadHasSensor(p.Handle, 2) ? "true" : "false", p.Axes, p.Buttons, p.Hats, OldNumber(p));
+  }
+
+  /// Numéro de la manette dans l'ancienne interface de Windows, la seule que lit Snes9x. -1 : elle n'y est pas.
+  [DllImport("winmm")] static extern uint joyGetDevCapsW(IntPtr id, byte[] caps, uint size);
+  [DllImport("winmm")] static extern uint joyGetPosEx(uint id, uint[] info);
+  static int OldNumber(Pad p) {
+    int vid = SDL_GetJoystickVendor(p.Stick), pid = SDL_GetJoystickProduct(p.Stick), skip = 0;
+    foreach (Pad other in pads) { if (other == p) break; if (SDL_GetJoystickVendor(other.Stick) == vid && SDL_GetJoystickProduct(other.Stick) == pid) skip++; }
+    for (uint i = 0; i < 16; i++) {
+      byte[] caps = new byte[728]; uint[] info = new uint[13]; info[0] = 52; info[1] = 255;
+      if (joyGetDevCapsW((IntPtr)i, caps, 728) != 0 || BitConverter.ToUInt16(caps, 0) != vid || BitConverter.ToUInt16(caps, 2) != pid || joyGetPosEx(i, info) != 0) continue;
+      if (skip-- == 0) return (int)i;
+    }
+    return -1;
   }
   static void SayPads() {
     List<string> parts = new List<string>();

@@ -10,7 +10,7 @@ export interface TuningDriver {
   /** Emplacements possibles de chaque fichier ; le premier dont le témoin existe est retenu. */
   files: Record<string, { path: string; when: string }[]>
   /** Forme des lignes du fichier. */
-  style: 'compact' | 'spaced' | 'nocash'
+  style: 'compact' | 'spaced' | 'nocash' | 'json'
   /** Façon d'écrire une touche, par fichier et section. */
   keyStyle: KeyStyle
   /** Qt garde « clé\default » à côté de chaque clé : vrai, il ignore la valeur. */
@@ -419,6 +419,13 @@ const nogba: TuningDriver = {
   notes: ['No$GBA ne documente pas les valeurs admises par ses options. RETRO HUB règle son volume, le met en pause et montre son fichier de réglages, sans deviner le reste.']
 }
 
+/** Azahar et Citra : même fichier que Lime3DS, qui descend de Citra. Une option absente de leur version n'est pas proposée. */
+const citraKin = (id: string, folder: string): TuningDriver => {
+  const at = (path: string): { path: string; when: string }[] => [{ path: `{exe}/user/config/${path}`, when: '{exe}/user' }, { path: `{appdata}/${folder}/config/${path}`, when: '' }]
+  return { ...lime, id, files: { main: at('qt-config.ini') }, perGame: at('custom/{id}.ini') }
+}
+const azahar = citraKin('azahar', 'Azahar'), citra = citraKin('citra', 'Citra')
+
 /** Émulateurs dont RETRO HUB règle les manettes et le volume ; le reste de leurs options reste chez eux. */
 const padsOnly = (id: string, name: string, files: TuningDriver['files'], more: Partial<TuningDriver> = {}): TuningDriver => ({
   id, style: 'spaced', keyStyle: 'qt', sparse: true, options: [], presets: { performance: {}, balanced: {}, quality: {} }, volume: null, fullscreenKeys: null, live: [], files,
@@ -431,5 +438,10 @@ const duckstation = padsOnly('duckstation', 'DuckStation', { main: [
 const ppssppFile = (name: string) => [{ path: `{documents}/PPSSPP/PSP/SYSTEM/${name}.ini`, when: '{exe}/installed.txt' }, { path: `{exe}/memstick/PSP/SYSTEM/${name}.ini`, when: '{exe}/memstick' }, { path: `{documents}/PPSSPP/PSP/SYSTEM/${name}.ini`, when: '' }]
 const ppsspp = padsOnly('ppsspp', 'PPSSPP', { main: ppssppFile('ppsspp'), controls: ppssppFile('controls') })
 
-export const DRIVERS: TuningDriver[] = [lime, eden, mgba, melonds, desmume, dolphin, nogba, pcsx2, duckstation, ppsspp]
+const mesen = padsOnly('mesen', 'Mesen', { main: [{ path: '{exe}/settings.json', when: '{exe}/settings.json' }, { path: '{documents}/Mesen2/settings.json', when: '' }] }, { style: 'json', sparse: false, firstRun: true })
+const snes9x = padsOnly('snes9x', 'Snes9x', { main: [{ path: '{exe}/snes9x.conf', when: '' }] })
+/** Ces émulateurs reconnaissent eux-mêmes les manettes courantes : rien n'est écrit chez eux. */
+export const SELF_PADS: Record<string, string> = { retroarch: 'RetroArch', flycast: 'Flycast', stella: 'Stella' }
+
+export const DRIVERS: TuningDriver[] = [lime, eden, mgba, melonds, desmume, dolphin, nogba, pcsx2, duckstation, ppsspp, azahar, citra, mesen, snes9x]
 export const driverFor = (presetId: string | null): TuningDriver | null => DRIVERS.find((d) => d.id === presetId) ?? null
