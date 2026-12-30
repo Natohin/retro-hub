@@ -2,6 +2,8 @@
 // manettes.exe liste [INDICE=valeur...]  : écrit la liste des manettes (« pads [...] ») puis s'arrête. Les indices sont ceux de SDL :
 //                                          chaque émulateur règle SDL à sa façon, on voit donc les manettes comme lui.
 // manettes.exe direct                    : suit les branchements et envoie l'état des manettes (« etat {...} »), jusqu'à la fermeture de l'entrée standard.
+// manettes.exe stylet EXE vid:pid N X Y BOUTONS VITESSE [INDICE=valeur...] : le joystick déplace la souris dans la fenêtre de EXE, un bouton la clique.
+//                                          X et Y : entrées « droite,gauche » et « bas,haut ». Rien ne bouge si une autre fenêtre est devant.
 // manettes.exe veille                    : pendant une partie, signale les branchements sans ouvrir aucune manette (« presentes vid:pid,... »).
 using System;
 using System.Collections.Generic;
@@ -200,18 +202,112 @@ static class Manettes {
     }
   }
 
+  // ─── Stylet ───
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct Point { public int X, Y; }
+  [DllImport("user32")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+  [DllImport("user32")] static extern bool GetClientRect(IntPtr window, out Rect rect);
+  [DllImport("user32")] static extern bool ClientToScreen(IntPtr window, ref Point point);
+  [DllImport("user32")] static extern bool GetCursorPos(out Point point);
+  [DllImport("user32")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32")] static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
+  [DllImport("user32")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+  [DllImport("kernel32", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
+  [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref uint size);
+
+  static uint lastPid; static bool lastMine;
+  static bool Mine(IntPtr window, string exe) {
+    uint pid; if (window == IntPtr.Zero || GetWindowThreadProcessId(window, out pid) == 0) return false;
+    if (pid == lastPid) return lastMine;
+    IntPtr process = OpenProcess(0x1000, false, pid);
+    if (process == IntPtr.Zero) return false;
+    StringBuilder name = new StringBuilder(1024); uint size = 1024;
+    bool read = QueryFullProcessImageNameW(process, 0, name, ref size);
+    CloseHandle(process);
+    lastPid = pid; lastMine = read && string.Equals(name.ToString(), exe, StringComparison.OrdinalIgnoreCase);
+    return lastMine;
+  }
+  static readonly string[] Buttons = { "south", "east", "west", "north", "back", "guide", "start", "l3", "r3", "lb", "rb", "up", "down", "left", "right", "misc1", "paddle1", "paddle2", "paddle3", "paddle4", "touchpad" };
+  static readonly string[] Axes = { "lx", "ly", "rx", "ry", "lt", "rt" };
+  static double Half(short value, bool negative) { return Math.Max(0, (negative ? -(double)value : value) / 32767.0); }
+  /// Force d'une entrée, de 0 à 1 : même vocabulaire que src/shared/pads.ts.
+  static double Strength(Pad p, string input) {
+    int button = Array.IndexOf(Buttons, input);
+    if (button >= 0) return p.Known && SDL_GetGamepadButton(p.Handle, button) ? 1 : 0;
+    if (input.Length < 2) return 0;
+    int axis = Array.IndexOf(Axes, input.Substring(0, 2));
+    if (axis >= 0) return p.Known ? Half(SDL_GetGamepadAxis(p.Handle, axis), input.EndsWith("-")) : 0;
+    char last = input[input.Length - 1];
+    int n; if (!int.TryParse(input.Substring(1).TrimEnd('+', '-', 'n', 'e', 's', 'w'), out n)) return 0;
+    if (input[0] == 'b') return SDL_GetJoystickButton(p.Stick, n) ? 1 : 0;
+    if (input[0] == 'a') return Half(SDL_GetJoystickAxis(p.Stick, n), last == '-');
+    if (input[0] == 'h') return (SDL_GetJoystickHat(p.Stick, n) & (last == 'n' ? 1 : last == 'e' ? 2 : last == 's' ? 4 : 8)) != 0 ? 1 : 0;
+    return 0;
+  }
+  static int Stylus(string[] args) {
+    string exe = args[1], key = args[2]; int index = int.Parse(args[3], CultureInfo.InvariantCulture);
+    string[] x = args[4].Split(','), y = args[5].Split(','), press = args[6].Split(',');
+    double speed = double.Parse(args[7], CultureInfo.InvariantCulture) / 100, px = 0, py = 0;
+    bool down = false; object end = new object();
+    try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch (EntryPointNotFoundException) { }
+    Action release = delegate { lock (end) { if (down) { mouse_event(4, 0, 0, 0, UIntPtr.Zero); down = false; } } };
+    Thread input = new Thread(delegate() { while (Console.In.ReadLine() != null) { } release(); Environment.Exit(0); });
+    input.IsBackground = true; input.Start();
+    int turn = 0; bool wasDown = true; Point put = new Point(); bool moving = false;
+    System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); double before = 0;
+    while (true) {
+      double now = clock.Elapsed.TotalSeconds, step = Math.Min(0.05, now - before); before = now;
+      SDL_PumpEvents(); SDL_UpdateGamepads(); SDL_UpdateJoysticks();
+      if (turn++ % 100 == 0) Refresh();
+      Pad pad = null; int seen = 0;
+      foreach (Pad p in pads) {
+        ushort vid = SDL_GetJoystickVendor(p.Stick);
+        string own = vid != 0 ? vid.ToString("x4") + ":" + SDL_GetJoystickProduct(p.Stick).ToString("x4") : Hex(SDL_GetJoystickGUID(p.Stick)).Substring(8);
+        if (own == key) { pad = p; if (seen++ == index) break; }
+      }
+      IntPtr window = GetForegroundWindow(); Rect r;
+      if (pad == null || !Mine(window, exe) || !GetClientRect(window, out r) || r.Right < 40 || r.Bottom < 40) { release(); wasDown = true; moving = false; Thread.Sleep(30); continue; }
+      double dx = Strength(pad, x[0]) - Strength(pad, x[1]), dy = Strength(pad, y[0]) - Strength(pad, y[1]), force = Math.Min(1, Math.Sqrt(dx * dx + dy * dy));
+      Point corner = new Point(); ClientToScreen(window, ref corner);
+      bool wants = false; foreach (string b in press) if (Strength(pad, b) > 0.5) wants = true;
+      if (force > 0.18) {
+        Point at; GetCursorPos(out at);
+        // La souris a bougé d'elle-même, ou commence ici : on repart de sa vraie place, ou du milieu de l'écran tactile.
+        if (!moving || Math.Abs(at.X - put.X) > 2 || Math.Abs(at.Y - put.Y) > 2) {
+          bool inside = at.X >= corner.X && at.Y >= corner.Y && at.X < corner.X + r.Right && at.Y < corner.Y + r.Bottom;
+          px = inside ? at.X : corner.X + r.Right * 0.5; py = inside ? at.Y : corner.Y + r.Bottom * 0.75;
+        }
+        // Précis quand on pousse peu, rapide à fond.
+        double push = (force - 0.18) / 0.82, pace = push * push * Math.Min(r.Right, r.Bottom) * 1.6 * speed * step / force;
+        px = Math.Max(corner.X, Math.Min(corner.X + r.Right - 1, px + dx * pace)); py = Math.Max(corner.Y, Math.Min(corner.Y + r.Bottom - 1, py + dy * pace));
+        put.X = (int)Math.Round(px); put.Y = (int)Math.Round(py); SetCursorPos(put.X, put.Y); moving = true;
+      } else moving = false;
+      if (wants && !wasDown) {
+        Point at; GetCursorPos(out at);
+        if (at.X < corner.X || at.Y < corner.Y || at.X >= corner.X + r.Right || at.Y >= corner.Y + r.Bottom) SetCursorPos(corner.X + r.Right / 2, corner.Y + r.Bottom * 3 / 4);
+        lock (end) { mouse_event(2, 0, 0, 0, UIntPtr.Zero); down = true; }
+      }
+      if (!wants) release();
+      wasDown = wants;
+      Thread.Sleep(6);
+    }
+  }
+
   static int Main(string[] args) {
     string mode = args.Length > 0 ? args[0] : "";
     if (mode == "veille") return Watch();
-    if (mode != "liste" && mode != "direct") return 2;
+    if (mode != "liste" && mode != "direct" && (mode != "stylet" || args.Length < 8)) return 2;
     try {
       SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
       SDL_SetHint("SDL_JOYSTICK_THREAD", "1");
       SDL_SetHint("SDL_NO_SIGNAL_HANDLERS", "1");
-      for (int i = 1; i < args.Length; i++) { int at = args[i].IndexOf('='); if (at > 0) SDL_SetHint(args[i].Substring(0, at), args[i].Substring(at + 1)); }
+      for (int i = mode == "stylet" ? 8 : 1; i < args.Length; i++) { int at = args[i].IndexOf('='); if (at > 0) SDL_SetHint(args[i].Substring(0, at), args[i].Substring(at + 1)); }
       if (!SDL_Init(Joystick | Gamepad)) { Say("erreur " + Text(SDL_GetError())); return 1; }
     } catch (DllNotFoundException) { Say("erreur SDL3.dll est absent"); return 1; }
     if (mode == "direct") return Live();
+    if (mode == "stylet") return Stylus(args);
     // Les manettes sans fil et les Joy-Con réunis n'apparaissent pas toujours au premier tour.
     for (int i = 0; i < 12; i++) { SDL_PumpEvents(); SDL_UpdateGamepads(); SDL_UpdateJoysticks(); Refresh(); Thread.Sleep(25); }
     SayPads();

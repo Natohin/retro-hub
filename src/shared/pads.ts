@@ -101,13 +101,17 @@ export function pressed(state: PadState, known: boolean): string[] {
 }
 
 // ─── Manettes émulées ──────────────────────────────────────
-export interface PadControl { id: string; label: string; group: string; kind: 'button' | 'stick' }
+export interface PadControl { id: string; label: string; group: string; kind: 'button' | 'stick'; /** Joué par RETRO HUB lui-même : l'émulateur n'a pas cette commande. */ own?: true }
 export interface PadTarget {
   id: string
   /** Pilote de réglages (tuning-drivers.ts). */
   driver: string
   name: string
   platforms: string[]
+  /** Manettes émulées qui se partagent leurs profils, d'un émulateur à l'autre ; par défaut, elle seule. */
+  shape?: string
+  /** Joueurs que RETRO HUB sait régler. */
+  players?: number
   controls: PadControl[]
   /** Correspondance proposée ; « nintendo » pour les manettes dont A est à droite. */
   defaults: Record<string, string>
@@ -146,12 +150,13 @@ const crossOrStick = 'up=up ly-;down=down ly+;left=left lx-;right=right lx+'
 const map = (text: string): Record<string, string> => Object.fromEntries(text.split(';').filter(Boolean).map((pair) => { const cut = pair.indexOf('='); return [pair.slice(0, cut), pair.slice(cut + 1)] }))
 
 /** Sur DS, 3DS, GBA et Switch, A est à droite et B en bas : même place sur toutes les manettes. */
-const DS = [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,start:Start,select:Select'), ...CROSS]
-const dsMap = map(`a=east;b=south;x=north;y=west;l=lb;r=rb;start=start;select=back;${crossOrStick}`)
+const TOUCH: PadControl[] = [{ id: 'stylus', label: 'Déplacer le stylet', group: 'Écran tactile', kind: 'stick', own: true }, { id: 'touch', label: 'Toucher l’écran', group: 'Écran tactile', kind: 'button', own: true }]
+const DS = [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,start:Start,select:Select'), ...CROSS, ...TOUCH]
+const dsMap = map(`a=east;b=south;x=north;y=west;l=lb;r=rb;start=start;select=back;${crossOrStick};stylus=rs;touch=rt r3`)
 const PLAYSTATION = [...buttons('Boutons', 'cross:Croix,circle:Rond,square:Carré,triangle:Triangle,l1:L1,r1:R1,l2:L2,r2:R2,l3:L3,r3:R3,start:Start,select:Select'), ...CROSS, ...sticks('left-stick:Joystick gauche,right-stick:Joystick droit')]
 const psMap = map(`cross=south;circle=east;square=west;triangle=north;l1=lb;r1=rb;l2=lt;r2=rt;l3=l3;r3=r3;start=start;select=back;${cross};left-stick=ls;right-stick=rs`)
 const base = { dead: null, deadDefault: 10, invert: false, stickFromPad: false, most: 1 } as const
-const dolphin = { driver: 'dolphin', dead: 'each', deadDefault: 8, invert: true, stickFromPad: true, most: 3 } as const
+const dolphin = { driver: 'dolphin', dead: 'each', deadDefault: 8, invert: true, stickFromPad: true, most: 3, players: 4 } as const
 
 export const PAD_TARGETS: PadTarget[] = [
   {
@@ -180,28 +185,28 @@ export const PAD_TARGETS: PadTarget[] = [
     defaults: map(`a=south;b=west;x=east;y=north;z=rb;l=lt;r=rt;start=start;${cross};left-stick=ls;right-stick=rs`), nintendo: map('a=east;b=south;x=north;y=west')
   },
   {
-    ...base, id: 'switch', driver: 'eden', name: 'Manette Switch Pro', platforms: ['switch'], dead: 'each', deadDefault: 15, invert: true,
+    ...base, id: 'switch', driver: 'eden', name: 'Manette Switch Pro', platforms: ['switch'], dead: 'each', deadDefault: 15, invert: true, players: 4,
     controls: [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,zl:ZL,zr:ZR,plus:+,minus:−,l3:Clic joystick gauche,r3:Clic joystick droit,home:Home,capture:Capture'), ...CROSS, ...sticks('left-stick:Joystick gauche,right-stick:Joystick droit')],
     defaults: map(`a=east;b=south;x=north;y=west;l=lb;r=rb;zl=lt;zr=rt;plus=start;minus=back;l3=l3;r3=r3;home=guide;capture=misc1;${cross};left-stick=ls;right-stick=rs`)
   },
   {
-    ...base, id: '3ds', driver: 'lime3ds', name: 'Commandes 3DS', platforms: ['3ds'], dead: 'each',
-    controls: [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,zl:ZL,zr:ZR,start:Start,select:Select,home:Home'), ...CROSS, ...sticks('left-stick:Pad circulaire,right-stick:Joystick C')],
+    ...base, id: '3ds', shape: '3ds', driver: 'lime3ds', name: 'Commandes 3DS', platforms: ['3ds'], dead: 'each',
+    controls: [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,zl:ZL,zr:ZR,start:Start,select:Select,home:Home'), ...CROSS, ...sticks('left-stick:Pad circulaire,right-stick:Joystick C'), ...TOUCH],
     defaults: map(`a=east;b=south;x=north;y=west;l=lb;r=rb;zl=lt;zr=rt;start=start;select=back;home=guide;${cross};left-stick=ls;right-stick=rs`),
     note: 'Lime3DS ne sait pas inverser un axe de joystick.'
   },
-  { ...base, id: 'ds-melon', driver: 'melonds', name: 'Commandes DS', platforms: ['nds'], controls: DS, defaults: dsMap, most: 2, note: 'melonDS accepte un bouton et un axe par commande.' },
-  { ...base, id: 'ds-desmume', driver: 'desmume', name: 'Commandes DS', platforms: ['nds'], controls: DS, defaults: { ...dsMap, ...map(cross) }, note: 'DeSmuME n’accepte qu’un bouton par commande.' },
+  { ...base, id: 'ds-melon', shape: 'ds', driver: 'melonds', name: 'Commandes DS', platforms: ['nds'], controls: DS, defaults: dsMap, most: 2, note: 'melonDS accepte un bouton et un axe par commande.' },
+  { ...base, id: 'ds-desmume', shape: 'ds', driver: 'desmume', name: 'Commandes DS', platforms: ['nds'], controls: DS, defaults: { ...dsMap, ...map(cross) }, note: 'DeSmuME n’accepte qu’un bouton par commande.' },
   {
     ...base, id: 'gba', driver: 'mgba', name: 'Commandes Game Boy', platforms: ['gba', 'gb', 'gbc'], most: 3,
     controls: [...buttons('Boutons', 'a:A,b:B,l:L,r:R,start:Start,select:Select'), ...CROSS], defaults: map(`a=east;b=south;l=lb;r=rb;start=start;select=back;${crossOrStick}`)
   },
   {
-    ...base, id: 'nogba', driver: 'nogba', name: 'Boutons de No$GBA', platforms: ['gba', 'nds'], controls: buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,start:Start,select:Select'),
-    defaults: map('a=east;b=south;x=north;y=west;l=lb;r=rb;start=start;select=back'), note: 'No$GBA lit la croix et le joystick lui-même : seuls ses boutons se changent.'
+    ...base, id: 'nogba', shape: 'ds', driver: 'nogba', name: 'Boutons de No$GBA', platforms: ['gba', 'nds'], controls: [...buttons('Boutons', 'a:A,b:B,x:X,y:Y,l:L,r:R,start:Start,select:Select'), ...TOUCH],
+    defaults: map('a=east;b=south;x=north;y=west;l=lb;r=rb;start=start;select=back;stylus=rs;touch=rt r3'), note: 'No$GBA lit la croix et le joystick lui-même : seuls ses boutons se changent.'
   },
-  { ...base, id: 'ps1', driver: 'duckstation', name: 'DualShock (PlayStation)', platforms: ['ps1'], dead: 'one', deadDefault: 0, invert: true, stickFromPad: true, controls: PLAYSTATION, defaults: psMap },
-  { ...base, id: 'ps2', driver: 'pcsx2', name: 'DualShock 2 (PlayStation 2)', platforms: ['ps2'], dead: 'one', deadDefault: 0, invert: true, stickFromPad: true, controls: PLAYSTATION, defaults: psMap },
+  { ...base, id: 'ps1', driver: 'duckstation', name: 'DualShock (PlayStation)', platforms: ['ps1'], players: 2, dead: 'one', deadDefault: 0, invert: true, stickFromPad: true, controls: PLAYSTATION, defaults: psMap },
+  { ...base, id: 'ps2', driver: 'pcsx2', name: 'DualShock 2 (PlayStation 2)', platforms: ['ps2'], players: 2, dead: 'one', deadDefault: 0, invert: true, stickFromPad: true, controls: PLAYSTATION, defaults: psMap },
   {
     ...base, id: 'psp', driver: 'ppsspp', name: 'Commandes PSP', platforms: ['psp'], invert: true, stickFromPad: true, most: 3,
     controls: [...buttons('Boutons', 'cross:Croix,circle:Rond,square:Carré,triangle:Triangle,l:L,r:R,start:Start,select:Select,home:Home'), ...CROSS, ...sticks('left-stick:Joystick')],
@@ -211,12 +216,48 @@ export const PAD_TARGETS: PadTarget[] = [
 export const targetById = (id: string): PadTarget | undefined => PAD_TARGETS.find((t) => t.id === id)
 export const targetsOf = (driver: string | null, platform?: string | null): PadTarget[] => PAD_TARGETS.filter((t) => t.driver === driver && (!platform || t.platforms.includes(platform)))
 
+export const shapeOf = (target: PadTarget): string => target.shape ?? target.id
+/** Un profil sert à toutes les manettes émulées de même forme. */
+export const fitsTarget = (profile: Pick<PadProfile, 'target'>, target: PadTarget): boolean => { const own = targetById(profile.target); return !!own && shapeOf(own) === shapeOf(target) }
+/** Commandes que l'émulateur connaît, sans celles que joue RETRO HUB. */
+const mostOf = (target: PadTarget, c: PadControl): number => (c.kind === 'stick' ? 1 : c.own ? 2 : target.most)
+export const mostFor = mostOf
+
+/** Place réelle des boutons d'un modèle, indiquée par l'utilisateur : le niveau le plus général, valable sur toutes les consoles. */
+export interface PadLayout { binds: Record<string, string>; sticks: Partial<Record<'ls' | 'rs', string>>; invert: Partial<Record<'ls' | 'rs', Invert>> }
+const LAYOUT_KEYS: readonly string[] = ['south', 'east', 'west', 'north', 'lb', 'rb', 'lt', 'rt', 'l3', 'r3', 'back', 'start', 'guide', 'up', 'down', 'left', 'right']
+export function cleanLayout(raw: unknown): PadLayout {
+  const from = (raw && typeof raw === 'object' ? raw : {}) as Partial<PadLayout>, part = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? v as Record<string, unknown> : {})
+  const pick = <T,>(value: unknown, keys: readonly string[], ok: (v: unknown) => boolean): Record<string, T> => Object.fromEntries(keys.filter((k) => ok(part(value)[k])).map((k) => [k, part(value)[k] as T]))
+  return { binds: pick(from.binds, LAYOUT_KEYS, isInput), sticks: pick(from.sticks, ['ls', 'rs'], isStick), invert: pick(from.invert, ['ls', 'rs'], (v) => v === 'x' || v === 'y' || v === 'xy') }
+}
+/** Correspondance proposée, en suivant la place des boutons indiquée pour ce modèle. */
+export function padDefaults(target: PadTarget, family: PadFamily, known: boolean, layout: PadLayout | null = null): PadData {
+  if (!layout) return defaultData(target, family, known)
+  const data = defaultData(target, family)
+  const stick = (id: 'ls' | 'rs'): string | undefined => layout.sticks[id] ?? (known ? id : undefined)
+  const place = (input: string): string | undefined => {
+    const [, side, axis, sign] = /^([lr])([xy])([+-])$/.exec(input) ?? []
+    if (!side) return layout.binds[input] ?? (known ? input : undefined)
+    const id = side === 'l' ? 'ls' as const : 'rs' as const, from = stick(id)
+    return from && directions(from, layout.invert[id])[axis === 'x' ? (sign === '-' ? 'left' : 'right') : sign === '-' ? 'up' : 'down']
+  }
+  const invert: Record<string, Invert> = {}
+  const binds = Object.fromEntries(target.controls.map((c) => [c.id, data.binds[c.id]!.flatMap((input) => {
+    if (c.kind === 'button') return place(input) ?? []
+    if (input !== 'ls' && input !== 'rs') return known ? input : []
+    if ((target.invert || c.own) && layout.invert[input]) invert[c.id] = layout.invert[input]!
+    return stick(input) ?? []
+  })]))
+  return { ...data, binds, invert }
+}
+
 const POINTERS: PointerSource[] = ['stick', 'mouse', 'gyro']
 /** Correspondance proposée pour un genre de manette. Une manette inconnue de SDL n'en a pas : ses boutons n'ont pas de place connue. */
 export function defaultData(target: PadTarget, family: PadFamily, known = true): PadData {
   const source = { ...target.defaults, ...(isNintendo(family) && target.nintendo) }
   return {
-    binds: Object.fromEntries(target.controls.map((c) => [c.id, known ? (source[c.id] ?? '').split(' ').filter(Boolean).slice(0, target.most) : []])),
+    binds: Object.fromEntries(target.controls.map((c) => [c.id, known ? (source[c.id] ?? '').split(' ').filter(Boolean).slice(0, mostOf(target, c)) : []])),
     dead: Object.fromEntries(target.controls.filter((c) => c.kind === 'stick').map((c) => [c.id, target.deadDefault])), invert: {}, pointer: 'stick', speed: 100
   }
 }
@@ -228,12 +269,13 @@ export function cleanData(target: PadTarget, raw: unknown): PadData {
   const stick = target.controls.filter((c) => c.kind === 'stick')
   return {
     binds: Object.fromEntries(target.controls.map((c) => {
-      const list = part(from.binds)[c.id]
+      // Un profil d'avant l'écran tactile au joystick reçoit la proposition.
+      const list = part(from.binds)[c.id] ?? (c.own ? (target.defaults[c.id] ?? '').split(' ') : [])
       const fits = c.kind === 'button' ? isInput : (value: unknown): value is string => isStick(value) && (value !== 'dpad' || target.stickFromPad)
-      return [c.id, [...new Set((Array.isArray(list) ? list : []).filter(fits))].slice(0, c.kind === 'stick' ? 1 : target.most)]
+      return [c.id, [...new Set((Array.isArray(list) ? list : []).filter(fits))].slice(0, mostOf(target, c))]
     })),
     dead: Object.fromEntries(stick.map((c) => [c.id, target.dead ? number(part(from.dead)[c.id], 0, 50, target.deadDefault) : target.deadDefault])),
-    invert: target.invert ? Object.fromEntries(stick.flatMap((c) => { const v = part(from.invert)[c.id]; return v === 'x' || v === 'y' || v === 'xy' ? [[c.id, v]] : [] })) : {},
+    invert: Object.fromEntries(stick.filter((c) => target.invert || c.own).flatMap((c) => { const v = part(from.invert)[c.id]; return v === 'x' || v === 'y' || v === 'xy' ? [[c.id, v]] : [] })),
     pointer: target.pointer && POINTERS.includes(from.pointer as PointerSource) ? from.pointer as PointerSource : 'stick', speed: number(from.speed, 20, 300, 100)
   }
 }
@@ -248,22 +290,42 @@ export interface PadPrefs {
   pauseOnLoss: boolean
   /** Modèle à prendre quand plusieurs manettes sont branchées ; vide : la première. */
   preferred: string
+  /** Modèles des joueurs 2, 3 et 4 ; vide : la manette suivante, « - » : personne. */
+  others: string[]
   /** Aligne le pointeur de la Wii sur la souris. */
   pointerSync: boolean
   /** Cache la flèche de Windows dans Dolphin. */
   hideCursor: boolean
 }
-export const DEFAULT_PAD_PREFS: PadPrefs = { rumble: true, pauseOnLoss: true, preferred: '', pointerSync: true, hideCursor: false }
+export const DEFAULT_PAD_PREFS: PadPrefs = { rumble: true, pauseOnLoss: true, preferred: '', others: ['', '', ''], pointerSync: true, hideCursor: false }
 export const cleanPadPrefs = (raw: Partial<PadPrefs> | undefined): PadPrefs => ({
-  rumble: raw?.rumble !== false, pauseOnLoss: raw?.pauseOnLoss !== false, preferred: typeof raw?.preferred === 'string' ? raw.preferred.slice(0, 40) : '', pointerSync: raw?.pointerSync !== false, hideCursor: raw?.hideCursor === true
+  rumble: raw?.rumble !== false, pauseOnLoss: raw?.pauseOnLoss !== false, preferred: typeof raw?.preferred === 'string' ? raw.preferred.slice(0, 40) : '', others: [0, 1, 2].map((i) => { const v: unknown = Array.isArray(raw?.others) ? raw.others[i] : ''; return typeof v === 'string' ? v.slice(0, 40) : '' }), pointerSync: raw?.pointerSync !== false, hideCursor: raw?.hideCursor === true
 })
+/** Ce qui s'est passé au dernier lancement avec cette manette et cet émulateur. */
+export interface PadCheck {
+  emulatorId: number
+  pad: string
+  at: number
+  game: string
+  /** written : réglages écrits puis relus ; kept : ceux de l'émulateur, gardés. */
+  state: 'written' | 'kept' | 'failed' | 'busy' | 'blocked' | 'unset'
+  lines: number
+  problem: string
+  /** Réponse du joueur : seul lui sait si le jeu a réagi. Elle s'efface dès que les réglages changent. */
+  answer: 'yes' | 'no' | null
+  print: string
+}
+/** Où en est une manette avec un émulateur, avant même de lancer un jeu. */
+export interface PadStatus { emulatorId: number; name: string; using: GamePad['using']; profileName: string; note: string; check: PadCheck | null }
 export interface SeenPad { key: string; name: string; family: PadFamily; known: boolean }
 export interface PadsView {
   /** Pourquoi les manettes ne peuvent pas être lues ; null si tout va bien. */
   problem: string | null
   emulators: { id: number; name: string; driver: string | null; targets: string[]; platforms: string[] }[]
   profiles: PadProfile[]
-  /** « manette émulée|modèle » → choix. */
+  /** Place des boutons indiquée pour un modèle. */
+  layouts: Record<string, PadLayout>
+  /** « manette émulée|modèle » → choix pour cet émulateur ; « console:forme|modèle » → choix pour toute la console. */
   choices: Record<string, PadChoice>
   seen: SeenPad[]
   prefs: PadPrefs
@@ -271,6 +333,7 @@ export interface PadsView {
 /** Envoyé pendant que l'onglet Manettes est ouvert. */
 export type PadNews = { pads: PadInfo[] } | { state: PadState } | { problem: string }
 export const choiceKey = (target: string, key: string): string => `${target}|${key}`
+export const consoleScope = (target: PadTarget): string => `console:${shapeOf(target)}`
 
 /** Ce qui servira au prochain lancement d'un jeu. */
 export interface GamePad {
@@ -284,6 +347,8 @@ export interface GamePad {
   using: 'profile' | 'default' | 'emulator' | 'unset' | 'blocked' | 'none'
   profileName: string
   profiles: { id: number; name: string }[]
+  /** Manettes des autres joueurs. */
+  others: { player: number; name: string; using: GamePad['using'] }[]
   /** Pointeur Wii calé pour ce jeu. */
   pointer: boolean
   calibrated: boolean

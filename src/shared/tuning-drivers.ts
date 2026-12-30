@@ -34,7 +34,7 @@ export interface TuningDriver {
   /** L'émulateur doit créer lui-même son fichier : le commencer à sa place sauterait son assistant de premier démarrage. */
   firstRun?: true
   /** Version plus récente, aux fichiers différents : reconnue à un texte que seul son programme contient. */
-  newer?: { marker: string; driver: TuningDriver }
+  newer?: { marker: string; driver: TuningDriver; /** Où la nouvelle version range une ancienne ligne quand elle reprend le fichier. */ moved(key: string, value: string | null): { section: string; key: string; value: string | null } }
 }
 
 type Extra = Partial<Pick<TuningOption, 'hint' | 'quick' | 'unit' | 'step' | 'common' | 'args' | 'on' | 'off'>>
@@ -291,7 +291,7 @@ const MELON1: Record<string, string> = {
   ...Object.fromEntries(['ScreenLayout', 'ScreenSizing', 'ScreenSwap', 'ScreenRotation', 'IntegerScaling', 'ShowOSD'].map((k) => [k, `Instance0.Window0/${k}`])), ConsoleType: 'Emu/ConsoleType', DirectBoot: 'Emu/DirectBoot', EnableCheats: 'Instance0/EnableCheats', MouseHide: 'Mouse/Hide',
   AudioVolume: 'Instance0.Audio/Volume', HKKey_FullscreenToggle: 'Instance0.Keyboard/HK_FullscreenToggle', HKKey_SwapScreens: 'Instance0.Keyboard/HK_SwapScreens', HKKey_FastForwardToggle: 'Instance0.Keyboard/HK_FrameLimitToggle'
 }
-const melon1Place = (key: string): { section: string; key: string } => { const [section, name] = (MELON1[key] ?? key.replace(/^Key_/, 'Instance0.Keyboard/')).split('/'); return { section: section!, key: name! } }
+const melon1Place = (key: string): { section: string; key: string } => { const [section, name] = (MELON1[key] ?? key.replace(/^Key_/, 'Instance0.Keyboard/').replace(/^Joy_/, 'Instance0.Joystick/').replace(/^JoystickID$/, 'Instance0/JoystickID')).split('/'); return { section: section!, key: name! } }
 const melonFlags = new Set(melonds0.options.filter((o) => o.kind === 'switch' && o.file).map((o) => o.id))
 const melon1Value = (id: string, value: string): string => (melonFlags.has(id) ? (value === '1' ? 'true' : 'false') : value)
 const melonds1: TuningDriver = {
@@ -304,7 +304,7 @@ const melonds1: TuningDriver = {
   fullscreenKeys: { ...melonds0.fullscreenKeys!, from: { file: 'main', ...melon1Place('HKKey_FullscreenToggle') } },
   live: melonds0.live.map((a) => ({ ...a, from: { file: 'main', ...melon1Place(a.from!.key) } }))
 }
-const melonds: TuningDriver = { ...melonds0, newer: { marker: 'melonDS.toml', driver: melonds1 } }
+const melonds: TuningDriver = { ...melonds0, newer: { marker: 'melonDS.toml', driver: melonds1, moved: (key, value) => ({ ...melon1Place(key), value: value === null ? null : melon1Value(`main:/${key}`, value) }) } }
 
 const ds = from('main', ['1', '0'])
 const desmume: TuningDriver = {

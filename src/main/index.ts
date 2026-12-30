@@ -138,7 +138,7 @@ async function main(home: string): Promise<void> {
     join(home, 'database', 'reglages-en-cours.json'), join(home, 'database', 'reglages-origine'), isProgramOpen)
   const native = (name: string): string => (app.isPackaged ? join(process.resourcesPath, 'native', name) : join(app.getAppPath(), 'out', 'native', name))
   const live: LiveGames = new LiveGames(library, tuning, () => config.get().launch, placeCompanion(native('partie.exe'), join(app.getPath('userData'), 'outils')), devUrl, log,
-    { aim: (id) => pads.pointer(id), keep: (id, aim) => pads.keepPointer(id, aim) })
+    { aim: (id) => pads.pointer(id), keep: (id, aim) => { pads.keepPointer(id, aim).catch(background('Calage du pointeur')) } })
   // RETROHUB_PADS : lecteur de remplacement, pour les essais sans manette.
   const readerExe = process.env.RETROHUB_PADS ?? native('manettes.exe')
   const pads: PadManager = new PadManager(library, tuning, new PadReader(existsSync(readerExe) ? readerExe : null, log), () => config.get().pads, (news) => send('rh:pads', news), {
@@ -165,8 +165,8 @@ async function main(home: string): Promise<void> {
     const path = await mods.launchPath(game)
     return path === game.path ? unpacker.ready(game) : path
   }, join(home, 'database', 'parties-en-cours.json'), {
-    prepare: (game, emulator) => tuning.prepare(game, emulator, live.companionExe !== null, (get) => pads.lines(game, emulator, get)),
-    started: (game, emulator, pid) => { live.started(game, emulator, pid); pads.started(game.id) },
+    prepare: (game, emulator) => tuning.prepare(game, emulator, live.companionExe !== null, (get) => pads.lines(game, emulator, get), (wrong) => pads.checked(game, emulator, wrong)),
+    started: (game, emulator, pid) => { live.started(game, emulator, pid); pads.started(game.id, emulator?.exePath) },
     ended: (gameId) => {
       pads.ended(gameId)
       live.ended(gameId)

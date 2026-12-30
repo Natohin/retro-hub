@@ -12,6 +12,8 @@ export interface PadContext {
   all: PadInfo[]
   get(file: string, section: string, key: string): string | null
   aim: PointerAim
+  /** Joueur réglé, à partir de 0. */
+  player?: number
   /** Forme des lignes du fichier principal : melonDS en a deux selon sa version. */
   style?: string
 }
@@ -35,6 +37,7 @@ const isXInput = (pad: PadInfo): boolean => familyOf(pad) === 'xbox' && backend(
 /** Appelle « write » pour chaque commande de la correspondance. */
 function each(target: PadTarget, data: PadData, button: (id: string, inputs: string[]) => void, stick: (id: string, source: string | null, way: Directions | null) => void = () => {}): void {
   for (const c of target.controls) {
+    if (c.own) continue
     const inputs = data.binds[c.id] ?? []
     if (c.kind === 'button') button(c.id, inputs)
     else stick(c.id, inputs[0] ?? null, inputs[0] ? directions(inputs[0], invertOf(data, c.id)) : null)
@@ -151,6 +154,7 @@ export const pointerLines = (aim: PointerAim, relative: boolean): [string, strin
   ['IR/Total Yaw', number2(aim.yaw)], ['IR/Total Pitch', number2(aim.pitch)], ['IR/Vertical Offset', number2(aim.offset)], ['IR/Relative Input', relative ? 'True' : 'False'], ['IR/Auto-Hide', 'False'], ['IR/Calibration', '']
 ]
 
+const playerOf = (ctx: PadContext): number => (ctx.player ?? 0) + 1
 const dolphinDevice = (ctx: PadContext): string => {
   if (isXInput(ctx.pad)) return `XInput/${indexAmong(ctx, isXInput)}/Gamepad`
   return `SDL/${indexAmong(ctx, (p) => p.name === ctx.pad.name && !isXInput(p))}/${ctx.pad.name}`
@@ -159,11 +163,11 @@ const dolphin: PadWriter = {
   hints: ['SDL_JOYSTICK_WGI=0', 'SDL_JOYSTICK_DIRECTINPUT=1'],
   bound(ctx) {
     const device = dolphinDevice(ctx).replace(/^(\w+)\/\d+\//, '')
-    return ['wiimote/Wiimote1', 'pad/GCPad1'].some((at) => { const [file, section] = at.split('/') as [string, string]; const used = ctx.get(file, section, 'Device'); return !!used && !used.startsWith('DInput/') && used.endsWith(device) })
+    return [`wiimote/Wiimote${playerOf(ctx)}`, `pad/GCPad${playerOf(ctx)}`].some((at) => { const [file, section] = at.split('/') as [string, string]; const used = ctx.get(file, section, 'Device'); return !!used && !used.startsWith('DInput/') && used.endsWith(device) })
   },
   lines(target, data, ctx) {
     const gamecube = target.id === 'gamecube'
-    const [file, section] = gamecube ? ['pad', 'GCPad1'] : ['wiimote', 'Wiimote1']
+    const [file, section] = gamecube ? ['pad', `GCPad${playerOf(ctx)}`] : ['wiimote', `Wiimote${playerOf(ctx)}`]
     const names = isXInput(ctx.pad) ? DOLPHIN_XINPUT : DOLPHIN_SDL
     const name = (input: string): string => {
       const [, kind, n, way] = /^([bah])(\d+)(.?)$/.exec(input) ?? []
@@ -189,8 +193,8 @@ const dolphin: PadWriter = {
     put('Rumble/Motor', '`Motor L` | `Motor R`')
     if (gamecube) {
       each(target, data, (id, inputs) => PAD_BUTTONS[id]!.forEach((key) => both(key, inputs)), (id, _, way) => stick(id === 'left-stick' ? 'Main Stick' : 'C-Stick', id, way))
-      const port = ctx.get('main', 'Core', 'SIDevice0')
-      if (port !== null) lines.push({ file: 'main', section: 'Core', key: 'SIDevice0', value: '6' })
+      const port = `SIDevice${playerOf(ctx) - 1}`
+      if (ctx.player || ctx.get('main', 'Core', port) !== null) lines.push({ file: 'main', section: 'Core', key: port, value: '6' })
       return lines
     }
     // Une vraie Wiimote ou « aucune » choisie dans Dolphin rendrait la manette muette.
@@ -251,13 +255,14 @@ const edenOwn = (ctx: PadContext): boolean => {
 }
 const eden: PadWriter = {
   hints: ['SDL_JOYSTICK_RAWINPUT=0', 'SDL_JOYSTICK_HIDAPI_XBOX=0', 'SDL_JOYSTICK_HIDAPI_COMBINE_JOY_CONS=0', 'SDL_JOYSTICK_HIDAPI_VERTICAL_JOY_CONS=1'],
-  bound(ctx) { const a = ctx.get('main', 'Controls', 'player_0_button_a') ?? ''; return edenOwn(ctx) ? a.includes('engine:joycon') : a.includes(withoutCrc(sdl2Guid(ctx.pad))) },
+  bound(ctx) { const a = ctx.get('main', 'Controls', `player_${ctx.player ?? 0}_button_a`) ?? ''; return edenOwn(ctx) ? a.includes('engine:joycon') : a.includes(withoutCrc(sdl2Guid(ctx.pad))) },
   refuse: (ctx) => (edenOwn(ctx) ? 'Eden lit cette manette avec son propre pilote, mouvements compris : choisissez-la dans Eden, Configuration, Commandes.' : null),
   lines(target, data, ctx) {
     const guid = withoutCrc(sdl2Guid(ctx.pad)), table = sdl2Raw(ctx.pad, false)
     const head = `engine:sdl,port:${indexAmong(ctx, (p) => withoutCrc(sdl2Guid(p)) === guid)},guid:${guid}`
     const lines: PadLine[] = []
-    const put = (name: string, value: string): void => { lines.push({ file: 'main', section: 'Controls', key: `player_0_${name}`, value }) }
+    const put = (name: string, value: string): void => { lines.push({ file: 'main', section: 'Controls', key: `player_${ctx.player ?? 0}_${name}`, value }) }
+    if (ctx.player) { put('connected', 'true'); put('type', '0') }
     each(target, data, (id, [input]) => {
       const raw = input ? rawOf(table, input) : null
       put(`button_${EDEN[id]}`, !raw ? '[empty]' : quoted(raw.kind === 'button' ? `${head},button:${raw.n}` : raw.kind === 'hat' ? `${head},hat:${raw.n},direction:${HAT_NAMES[raw.way]}` : `${head},axis:${raw.n},threshold:0.500000,invert:${raw.sign}`))
@@ -362,7 +367,7 @@ const SDL_BUTTONS = { back: 'Back', guide: 'Guide', start: 'Start', l3: 'LeftSti
 /** PCSX2 et DuckStation : même famille, noms de boutons différents. */
 const playstation = (type: string, face: Record<string, string>, rawButton: string, rawAxis: string, dead: string, inverted: [string, string]): PadWriter => ({
   hints: ['SDL_JOYSTICK_RAWINPUT=0', 'SDL_JOYSTICK_WGI=0'],
-  bound: (ctx) => /^SDL-|^XInput-/.test(ctx.get('main', 'Pad1', 'Cross') ?? ''),
+  bound: (ctx) => /^SDL-|^XInput-/.test(ctx.get('main', `Pad${playerOf(ctx)}`, 'Cross') ?? ''),
   lines(target, data, ctx) {
     const device = `SDL-${ctx.pad.player >= 0 ? ctx.pad.player : indexAmong(ctx, () => true)}`
     const name = (input: string): string => {
@@ -370,7 +375,7 @@ const playstation = (type: string, face: Record<string, string>, rawButton: stri
       return kind === 'b' ? `${rawButton}${n}` : kind === 'a' ? `${way}${rawAxis}${n}` : kind === 'h' ? `Hat${n}${({ n: 'North', e: 'East', s: 'South', w: 'West' } as Record<string, string>)[way!]}` : SDL_AXES[input] ?? face[input] ?? ''
     }
     const lines: PadLine[] = [{ file: 'main', section: 'InputSources', key: 'SDL', value: 'true' }]
-    const put = (key: string, value: string): void => { lines.push({ file: 'main', section: 'Pad1', key, value }) }
+    const put = (key: string, value: string): void => { lines.push({ file: 'main', section: `Pad${playerOf(ctx)}`, key, value }) }
     const bind = (key: string, input: string | undefined): void => put(key, input && name(input) ? `${device}/${name(input)}` : '')
     put('Type', type)
     each(target, data, (id, [input]) => bind(PS_KEYS[id]!, input), (id, _, way) => {

@@ -16,7 +16,7 @@ import { read3dsHeader } from './n3ds'
 import { switchTitleId } from './switch'
 
 /** Une ligne changée pour la durée d'une partie. */
-interface Change { path: string; style: TuningDriver['style']; section: string; key: string; before: string | null; written: string; /** Rendue même si l'émulateur l'a changée. */ force?: boolean; qtBefore?: string | null; /** Fichier créé pour cette partie. */ created?: boolean; /** Section absente avant cette partie. */ added?: boolean }
+interface Change { moved?: { path: string; style: TuningDriver['style']; section: string; key: string; value: string | null }; path: string; style: TuningDriver['style']; section: string; key: string; before: string | null; written: string; /** Rendue même si l'émulateur l'a changée. */ force?: boolean; qtBefore?: string | null; /** Fichier créé pour cette partie. */ created?: boolean; /** Section absente avant cette partie. */ added?: boolean }
 interface Applied { gameId: number; changes: Change[]; values: Values; level: number; /** Volume jamais choisi : la part de celui de Windows. */ relative: boolean; /** Volume que Windows gardait avant la partie. */ windows?: number }
 
 const volumeOf = (value: string | undefined): number | null => (value !== undefined && /^\d{1,3}$/.test(value) ? Math.min(100, Number(value)) : null)
@@ -306,7 +306,7 @@ export class TuningManager {
    * Écrit les réglages du jeu avant son lancement.
    * « mixer » : le compagnon règle le volume dans Windows ; l'émulateur est alors mis à fond, sinon les deux se cumuleraient.
    */
-  async prepare(game: Game, emulator: Emulator, mixer: boolean, extra: ExtraLines = async () => []): Promise<string[]> {
+  async prepare(game: Game, emulator: Emulator, mixer: boolean, extra: ExtraLines = async () => [], written: (wrong: string[] | 'busy') => void = () => {}): Promise<string[]> {
     const view = await this.gameView(game, emulator, false)
     const level = toLevel(view.volume.value)
     const driver = this.driver(emulator)
@@ -325,6 +325,9 @@ export class TuningManager {
       this.library.notify('info', `${emulator.name} est déjà utilisé`, `Un autre jeu tourne avec cet émulateur. « ${game.title} » démarre avec les réglages de ce jeu-là.`)
       // Le volume de l'émulateur appartient à l'autre partie : on ne touche qu'à celui de Windows.
       keep([], relative ? 1 : exact)
+      // Rien n'est écrit, mais on note quelle manette aurait dû l'être.
+      await extra(() => null)
+      written('busy')
       return args
     }
     const own = await this.ownFile(driver, emulator, game)
@@ -359,6 +362,9 @@ export class TuningManager {
       changes.push({ path, style: driver.style, section, key, before, written: value, force: true, ...(!file && { created: true }), ...(file && !file.has(section) && { added: true }), ...(driver.qt && { qtBefore: file?.get(section, `${key}\\default`) ?? null }) })
     }
 
+    // L'émulateur va reprendre cet ancien fichier dans un nouveau, réglages de cette partie compris : ils y seront rendus aussi.
+    if (driver.newer && this.contains(emulator.exePath, driver.newer.marker)) for (const c of changes) c.moved = { path: this.paths(driver.newer.driver, emulator.exePath).main!, style: driver.newer.driver.style, ...driver.newer.moved(c.key, c.before) }
+
     // Le journal précède l'écriture : une coupure à n'importe quel moment peut être annulée.
     keep(changes, exact)
     for (const path of new Set(changes.map((c) => c.path))) {
@@ -368,6 +374,9 @@ export class TuningManager {
       for (const c of changes) if (c.path === path) { file.set(c.section, c.key, c.written); if (driver.qt) file.set(c.section, `${c.key}\\default`, 'false') }
       file.save()
     }
+    // Relu sur le disque : ce qui n'y est pas n'est pas annoncé.
+    const again = new Files(driver, files.paths)
+    written(controls.filter((c) => { const own2 = own?.get(c.section, `${c.key}\\use_global`) === 'false'; return !sameValue((own2 ? new IniFile(own!.path, driver.style) : again.file(c.file))?.get(c.section, c.key) ?? '', changes.find((x) => x.section === c.section && x.key === c.key && (own2 ? x.path === own!.path : x.path === files.paths[c.file]))?.written ?? c.value) }).map((c) => c.key))
     return args
   }
 
@@ -387,6 +396,8 @@ export class TuningManager {
   finish(gameId: number): void {
     const mine = this.applied.find((a) => a.gameId === gameId)
     if (!mine) return
+    const moved = mine.changes.flatMap((c) => (c.moved && existsSync(c.moved.path) ? [c.moved] : []))
+    if (moved.length) { const file = new IniFile(moved[0]!.path, moved[0]!.style); for (const m of moved) file.set(m.section, m.key, m.value); file.save() }
     for (const path of new Set(mine.changes.map((c) => c.path))) {
       if (!existsSync(path)) continue
       const changes = mine.changes.filter((c) => c.path === path)

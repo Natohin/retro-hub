@@ -83,6 +83,18 @@ await run('manettes', (home) => {
     scene([RAW], [state(3, { ra: [32767, 0, 0, 0] })]); await page.getByText('Poussez en bas…').waitFor(); scene([RAW], [state(3, { ra: [0, -32768, 0, 0] })]); await command('Joystick du Nunchuk').getByText('Axes 1 et 2').waitFor()
     await until(async () => (await call('pads')).value.profiles.some((p) => p.family === 'generic' && p.data.invert.stick === 'y' && p.data.binds.stick[0] === 'p0.1'), 'axes'); await t.shot('inconnue'); scene([PS4])
   })
+  await t.step('place des boutons apprise une fois', async () => {
+    await page.waitForTimeout(2100); scene([RAW]); await list.getByRole('button', { name: /USB Joystick/ }).click()
+    const chain = page.getByRole('list', { name: 'Étapes de la manette' }); await chain.locator('li[data-light=no]').getByText('Reconnue par RETRO HUB').waitFor()
+    await t.button('Indiquer la place des boutons').click(); const box = page.getByRole('dialog', { name: 'Place des boutons' }), skip = box.getByRole('button', { name: 'Ma manette ne l’a pas' })
+    const step = (n) => box.getByText(`Étape ${n} sur 20`).waitFor(), act = async (n, s) => { await step(n); scene([RAW], [state(3, s)]); await step(n + 1); scene([RAW]) }
+    await act(1, { rb: [2] }); await act(2, { rb: [1] }); await t.shot('place'); await box.getByRole('button', { name: 'Revenir' }).click(); await act(2, { rb: [3] })
+    for (let n = 3; n < 17; n++) { await step(n); await skip.click() }
+    await act(17, { ra: [32767, 0, 0, 0] }); await act(18, { ra: [0, -32768, 0, 0] }); await step(19); await skip.click(); await step(20); await skip.click(); await box.waitFor({ state: 'detached' })
+    assert.deepEqual((await call('pads')).value.layouts['0079:0006'], { binds: { south: 'b2', east: 'b3' }, sticks: { ls: 'p0.1' }, invert: { ls: 'y' } })
+    await chain.locator('li[data-light=yes]').getByText('Reconnue par RETRO HUB').waitFor(); await t.button('Place d’origine').click(); await t.button('Indiquer la place des boutons').waitFor()
+    await page.getByRole('combobox', { name: 'Manette du joueur 2' }).selectOption('-'); await until(async () => (await call('pads')).value.prefs.others[0] === '-', 'joueur 2'); scene([PS4])
+  })
   await t.step('profil conservé après un redémarrage et montré au lancement', async () => {
     await t.restart(); page = t.page
     await call('updateSettings', { launch: { ask: true } }); await t.nav('Bibliothèque'); await page.locator('.card').first().click(); await t.button('Jouer').click()
@@ -90,6 +102,13 @@ await run('manettes', (home) => {
   })
   await t.step('profil écrit pour Dolphin, puis réglages rendus', async () => {
     await play(); assert.equal(line('Device'), 'SDL/0/PS4 Controller'); assert.match(line('Buttons/A'), /Click 0.*Button N/); assert.equal(line('Nunchuk/Stick/Dead Zone'), '20'); assert.match(line('Rumble/Motor'), /Motor L/); await stop()
+  })
+  await t.step('de la manette au jeu : cinq étapes, puis la réponse du joueur', async () => {
+    await t.nav('Manettes'); await page.getByRole('list', { name: 'Manettes' }).getByRole('button', { name: /PS4/ }).click(); const chain = page.getByRole('list', { name: 'Étapes de la manette' })
+    await chain.getByText(/réglages écrits puis relus au lancement/).waitFor(); assert.equal(await chain.locator('li[data-light=yes]').count(), 4)
+    await chain.getByRole('button', { name: 'Oui, il réagit' }).click(); await page.getByText('Tout fonctionne.').waitFor(); await t.shot('etapes')
+    await play(); await stop(); assert.equal((await call('padStatus', '054c:09cc', 'wii-nunchuk')).value[0].check.answer, 'yes')
+    await chain.getByRole('button', { name: 'Non', exact: true }).click(); await page.getByText('Bloqué à l’étape 5').waitFor(); await t.nav('Bibliothèque')
   })
   await t.step('vibration coupée, puis remise', async () => {
     await t.nav('Manettes'); const rumble = page.getByRole('switch', { name: /Vibration des manettes/ }); assert.ok(await rumble.isChecked()); await rumble.click(); assert.ok(await until(() => t.button('Faire vibrer').isDisabled(), 'bouton actif')); await t.shot('vibration')

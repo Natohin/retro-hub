@@ -5,7 +5,8 @@ import { PadManager, type PadReader } from '../../src/main/core/pads'
 import { PAD_WRITERS, sdl2Raw, silence, writePad, type PadContext } from '../../src/main/core/pad-writers'
 import { TuningManager } from '../../src/main/core/tuning'
 import { BUILTIN_PRESETS } from '../../src/shared/emulator-presets'
-import { cleanData, cleanPadPrefs, defaultData, directions, familyOf, inputLabel, isInput, isStick, PAD_TARGETS, padKey, pressed, strength, targetById, targetsOf, type PadData, type PadInfo, type PadPrefs } from '../../src/shared/pads'
+import { cleanData, cleanPadPrefs, consoleScope, defaultData, padDefaults, directions, familyOf, inputLabel, isInput, isStick, PAD_TARGETS, padKey, pressed, strength, targetById, targetsOf, type PadData, type PadInfo, type PadPrefs } from '../../src/shared/pads'
+import { gameCode } from '../../src/main/core/codes'
 import { calibrate, DOLPHIN_ORIGINAL, EXACT, gameCursor } from '../../src/shared/pointer'
 import { DEFAULT_LAUNCH } from '../../src/shared/tuning'
 import { DRIVERS } from '../../src/shared/tuning-drivers'
@@ -175,13 +176,13 @@ function setup(connected: PadInfo[]) {
   const qt = put(join(dir, 'Lime3DS', 'user', 'config', 'qt-config.ini'), '[Controls]\nprofile\\default=true\nprofile=0\nprofiles\\1\\button_a\\default=false\nprofiles\\1\\button_a="code:65,engine:keyboard"\n')
   const game = (title: string, platformId: string) => { const path = put(join(dir, 'jeux', title), title); library.addGame({ path, title, platformId, region: '', cover: null, size: 1 }); return library.games().find((g) => g.path === path)! }
   const tuning = new TuningManager(library, BUILTIN_PRESETS, () => DEFAULT_LAUNCH, { appdata: dir, localappdata: dir, documents: dir }, join(dir, 'en-cours.json'), join(dir, 'origine'), async () => false)
-  const prefs: Partial<PadPrefs> = {}, now = { pads: connected }, calls: string[] = []
+  const prefs: Partial<PadPrefs> = {}, now = { pads: connected }, calls: string[] = [], touches: unknown[] = []
   let speak: (verb: string, value: string) => void = () => {}
-  const reader = { list: async () => now.pads, follow: (_mode: string, onLine: typeof speak) => { speak = onLine; return { tell: () => {}, stop: () => { speak = () => {} } } }, dispose: () => {} } as unknown as PadReader
+  const reader = { list: async () => now.pads, follow: (_mode: string, onLine: typeof speak) => { speak = onLine; return { tell: () => {}, stop: () => { speak = () => {} } } }, touch: (exe: string, t: object) => { touches.push({ exe, ...t }); return () => touches.push('fin') }, dispose: () => {} } as unknown as PadReader
   const pads = new PadManager(library, tuning, reader, () => cleanPadPrefs(prefs), () => {}, { lost: () => calls.push('perdue'), back: () => calls.push('revenue'), other: () => calls.push('autre') }, () => {})
-  const launch = (g: ReturnType<typeof game>, e: typeof dolphin) => tuning.prepare(g, e, true, (get) => pads.lines(g, e, get))
+  const launch = (g: ReturnType<typeof game>, e: typeof dolphin) => tuning.prepare(g, e, true, (get) => pads.lines(g, e, get), (wrong) => pads.checked(g, e, wrong))
   const line = (path: string, key: string): string | undefined => new RegExp(`^${key.replace(/[\\/|+]/g, '\\$&')} ?= ?(.*)$`, 'm').exec(readFileSync(path, 'utf8'))?.[1]
-  return { prefs, emulator, put, dir, library, dolphin, lime, wiimote, gcpad, qt, game, tuning, pads, now, launch, line, calls, speak: (verb: string, value: string) => speak(verb, value) }
+  return { prefs, emulator, put, dir, library, dolphin, lime, wiimote, gcpad, qt, game, tuning, pads, now, launch, line, calls, touches, speak: (verb: string, value: string) => speak(verb, value) }
 }
 
 describe('lancement', () => {
@@ -190,7 +191,7 @@ describe('lancement', () => {
     await s.launch(wii, s.dolphin)
     expect(Number(s.line(s.wiimote, 'IR/Total Yaw'))).toBeCloseTo(19.18, 1); expect(Number(s.line(s.wiimote, 'IR/Vertical Offset'))).toBeCloseTo(15.35, 1); expect(s.line(s.wiimote, 'Buttons/A')).toBe('`Click 0`')
     expect(s.pads.pointer(wii.id)).toEqual(EXACT)
-    s.pads.keepPointer(wii.id, { yaw: 30, pitch: 22, offset: 5 }); s.tuning.finish(wii.id)
+    await s.pads.keepPointer(wii.id, { yaw: 30, pitch: 22, offset: 5 }); s.tuning.finish(wii.id)
     expect(readFileSync(s.wiimote, 'utf8')).toBe(WIIMOTE)
     await s.launch(wii, s.dolphin); expect(s.line(s.wiimote, 'IR/Total Yaw')).toBe('30'); s.tuning.finish(wii.id)
   })
@@ -202,8 +203,8 @@ describe('lancement', () => {
     const id = s.pads.save(null, { target: t.id, family: 'playstation', name: 'Mon profil', data }, '054c:09cc')
     await s.launch(wii, s.dolphin); expect(s.line(s.wiimote, 'Buttons/A')).toContain('`Button N`'); s.tuning.finish(wii.id)
     // Le choix du jeu passe avant celui de la manette ; une manette Xbox ne prend pas un profil PlayStation.
-    s.pads.setGame(wii, { choice: 'auto' }); expect((await s.pads.gamePad(wii, s.dolphin)).using).toBe('default')
-    s.pads.setGame(wii, { choice: null }); expect(await s.pads.gamePad(wii, s.dolphin)).toMatchObject({ using: 'profile', profileName: 'Mon profil' })
+    await s.pads.setGame(wii, { choice: 'auto' }); expect((await s.pads.gamePad(wii, s.dolphin)).using).toBe('default')
+    await s.pads.setGame(wii, { choice: null }); expect(await s.pads.gamePad(wii, s.dolphin)).toMatchObject({ using: 'profile', profileName: 'Mon profil' })
     s.now.pads = [XBOX]; expect(await s.pads.gamePad(wii, s.dolphin)).toMatchObject({ using: 'default', pad: { family: 'xbox' } })
     s.library.deletePadProfile(id); s.now.pads = [PS4]; expect((await s.pads.gamePad(wii, s.dolphin)).using).toBe('default')
   })
@@ -252,7 +253,61 @@ describe('lancement', () => {
     s.now.pads = [pad({ guid: '03008fe54c050000cc09000000006800' })]; expect((await s.pads.gamePad(diamond, recent)).using).toBe('emulator'); expect((await s.pads.gamePad(diamond, old)).using).toBe('emulator')
     // 1.x encore à l'ancien fichier : il le reprendra à son premier démarrage.
     const mixed = s.emulator('melonDS 2', 'melonDS.exe', ['nds']); s.put(mixed.exePath, 'melonDS.toml'); const kept = s.put(join(s.dir, 'melonDS 2', 'melonDS.ini'), before)
-    s.now.pads = [XBOX]; await check(mixed, kept, 'Joy_'); s.tuning.finish(diamond.id)
+    s.now.pads = [XBOX]; await check(mixed, kept, 'Joy_')
+    const next = s.put(join(s.dir, 'melonDS 2', 'melonDS.toml'), '[Instance0]\nJoystickID = 0\n\n[Instance0.Audio]\nVolume = 7\n\n[Instance0.Joystick]\nA = 1\nUp = 17891585\n'); s.tuning.finish(diamond.id)
+    expect(s.line(next, 'Up')).toBe('11')
+  })
+  it('donne une manette à chaque joueur, et suit le choix de l’utilisateur', async () => {
+    const s = setup([PS4, XBOX, SWITCH]), melee = s.game('melee.iso', 'gamecube'), core = join(s.dir, 'Dolphin', 'User', 'Config', 'Dolphin.ini')
+    const devices = (): string[] => [...readFileSync(s.gcpad, 'utf8').matchAll(/^\[(GCPad\d)\]\r?\nDevice = (.+?)\r?$/gm)].map((m) => `${m[1]} ${m[2]}`)
+    await s.launch(melee, s.dolphin); expect(devices()).toEqual(['GCPad1 SDL/0/PS4 Controller', 'GCPad2 XInput/0/Gamepad', 'GCPad3 SDL/0/Nintendo Switch Pro Controller'])
+    expect([0, 1, 2, 3].map((n) => s.line(core, `SIDevice${n}`))).toEqual(['6', '6', '6', undefined])
+    s.tuning.finish(melee.id); expect(existsSync(s.gcpad)).toBe(false); expect(readFileSync(core, 'utf8')).toBe('[Core]\nSIDevice0 = 0\n')
+    s.prefs.others = ['057e:2009', '-', '-']; expect((await s.pads.gamePad(melee, s.dolphin)).others).toEqual([{ player: 2, name: SWITCH.name, using: 'default' }])
+    s.prefs.preferred = '045e:028e'; s.prefs.others = ['045e:028e', '', '-']
+    expect(await s.pads.gamePad(melee, s.dolphin)).toMatchObject({ pad: { key: '045e:028e' }, others: [{ player: 3, name: PS4.name }] })
+    // Un modèle réservé au joueur 2 et seul branché joue quand même.
+    s.now.pads = [SWITCH]; s.prefs.preferred = ''; s.prefs.others = ['057e:2009', '', '']; expect(await s.pads.gamePad(melee, s.dolphin)).toMatchObject({ pad: { key: '057e:2009' }, others: [] })
+  })
+  it('apprend une manette inconnue une fois pour toutes les consoles', async () => {
+    const s = setup([UNKNOWN]), diamond = s.game('d.nds', 'nds'), melon = s.emulator('melonDS', 'melonDS.exe', ['nds']), ini = join(s.dir, 'melonDS', 'melonDS.ini')
+    expect((await s.pads.gamePad(diamond, melon)).using).toBe('unset')
+    s.pads.setLayout('0079:0006', { binds: { south: 'b2', east: 'b1', west: 'b3', north: 'b0', up: 'h0n', start: 'b9', rt: 'b7', inconnu: 'b1', lb: '<x>' }, sticks: { ls: 'p0.1', rs: 'p2.3' }, invert: { ls: 'y' } })
+    expect(await s.pads.gamePad(diamond, melon)).toMatchObject({ using: 'default' })
+    await s.launch(diamond, melon); expect([s.line(ini, 'Joy_A'), s.line(ini, 'Joy_B'), s.line(ini, 'Joy_Start'), s.line(ini, 'Joy_L')]).toEqual(['1', '2', '9', '-1'])
+    // Croix et joystick, dont le haut est inversé sur cette manette.
+    expect(Number(s.line(ini, 'Joy_Up'))).toBe(0x101 | 0x10000 | (1 << 24))
+    s.pads.started(diamond.id, melon.exePath); expect(s.touches[0]).toMatchObject({ exe: melon.exePath, key: '0079:0006', x: 'a2+,a2-', y: 'a3+,a3-', press: ['b7'] }); s.pads.ended(diamond.id); expect(s.touches[1]).toBe('fin')
+    s.tuning.finish(diamond.id); s.pads.setLayout('0079:0006', null); expect((await s.pads.gamePad(diamond, melon)).using).toBe('unset')
+    expect(padDefaults(targetById('gba')!, 'xbox', true, { binds: { south: 'east', east: 'south' }, sticks: {}, invert: {} }).binds).toMatchObject({ a: ['south'], b: ['east'], start: ['start'] })
+  })
+  it('suit le plus précis : jeu, émulateur, console, manette', async () => {
+    const s = setup([XBOX]), one = s.game('un.nds', 'nds'), two = s.game('deux.nds', 'nds'), melon = s.emulator('melonDS', 'melonDS.exe', ['nds']), desmume = s.emulator('DeSmuME', 'DeSmuME.exe', ['nds'])
+    await s.pads.gamePad(one, melon); const t = targetById('ds-melon')!, make = (name: string) => s.pads.save(null, { target: t.id, family: 'xbox', name, data: defaultData(t, 'xbox') }, null)
+    const [wide, own, game] = [make('Console'), make('Émulateur'), make('Jeu')] as [number, number, number], used = async (g: typeof one, e: typeof melon) => (await s.pads.gamePad(g, e)).profileName
+    s.pads.choose('ds-melon', '045e:028e', wide, true); expect([await used(one, melon), await used(one, desmume)]).toEqual(['Console', 'Console']); expect(s.library.padChoices()).toHaveProperty([`${consoleScope(t)}|045e:028e`])
+    s.pads.choose('ds-melon', '045e:028e', own); expect([await used(one, melon), await used(one, desmume)]).toEqual(['Émulateur', 'Console'])
+    await s.pads.setGame(one, { choice: game }); expect([await used(one, melon), await used(two, melon)]).toEqual(['Jeu', 'Émulateur'])
+  })
+  it('retrouve le profil d’un jeu ajouté plus tard, chez un autre joueur aussi', async () => {
+    const rom = Buffer.alloc(512); rom.write('ADAF', 0x0c)
+    const add = (s: ReturnType<typeof setup>, title: string) => { const g = s.game(title, 'nds'); writeFileSync(g.path, rom); return g }
+    const s = setup([XBOX]), melon = s.emulator('melonDS', 'melonDS.exe', ['nds']), first = add(s, 'Diamant.nds'), t = targetById('ds-melon')!
+    expect(await gameCode(first)).toBe('nds:ADAF'); expect(await gameCode({ ...first, platformId: 'n64', title: 'Zelda : Océan' })).toBe('n64:~zelda ocean')
+    await s.pads.gamePad(first, melon); const id = s.pads.save(null, { target: t.id, family: 'xbox', name: 'Dresseur', data: defaultData(t, 'xbox') }, null); await s.pads.setGame(first, { choice: id })
+    expect(await s.pads.gamePad(add(s, 'Autre nom.nds'), melon)).toMatchObject({ using: 'profile', profileName: 'Dresseur' })
+    const friend = setup([XBOX]), theirs = friend.emulator('melonDS', 'melonDS.exe', ['nds']); friend.pads.importText(s.pads.exportText([id]))
+    expect(await friend.pads.gamePad(add(friend, 'Pokemon.nds'), theirs)).toMatchObject({ using: 'profile', profileName: 'Dresseur' })
+    await s.pads.setGame(first, { choice: null }); expect((await s.pads.gamePad(add(s, 'Encore.nds'), melon)).using).toBe('default')
+  })
+  it('note ce qui a vraiment été écrit, et oublie la confirmation dès que ça change', async () => {
+    const s = setup([XBOX]), one = s.game('un.nds', 'nds'), two = s.game('deux.nds', 'nds'), melon = s.emulator('melonDS', 'melonDS.exe', ['nds']), status = async () => (await s.pads.status('045e:028e', 'ds-melon')).find((x) => x.emulatorId === melon.id)!
+    expect(await status()).toMatchObject({ using: 'default', check: null }); expect(() => s.pads.answer(melon.id, '045e:028e', 'yes')).toThrow()
+    await s.launch(one, melon); expect((await status()).check).toMatchObject({ state: 'written', game: 'un.nds', answer: null, lines: 13 })
+    // Un second jeu dans le même émulateur ne peut pas être réglé : c'est dit.
+    await s.launch(two, melon); expect((await status()).check).toMatchObject({ state: 'busy', game: 'deux.nds' }); s.tuning.finish(two.id); s.tuning.finish(one.id)
+    await s.launch(one, melon); s.pads.answer(melon.id, '045e:028e', 'yes'); s.tuning.finish(one.id); await s.launch(two, melon); expect((await status()).check?.answer).toBe('yes'); s.tuning.finish(two.id)
+    s.pads.setLayout('045e:028e', { binds: { south: 'east' }, sticks: {}, invert: {} }); await s.launch(one, melon); expect((await status()).check?.answer).toBeNull(); s.tuning.finish(one.id)
   })
   it('dit quand il ne peut rien écrire', async () => {
     const s = setup([XBOX]), god = s.game('god.iso', 'ps2'), pcsx2 = s.emulator('PCSX2', 'pcsx2-qt.exe', ['ps2'])

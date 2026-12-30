@@ -4,7 +4,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 import { DEFAULT_PREFS, readPrefs } from '@shared/prefs'
 import type { GameProfile, PresetId, Values } from '@shared/tuning'
 import type { ProfileCard } from '@shared/card'
-import { choiceKey, cleanData, targetById, type PadChoice, type PadData, type PadFamily, type PadProfile, type SeenPad } from '@shared/pads'
+import { choiceKey, cleanData, cleanLayout, targetById, type PadCheck, type PadChoice, type PadData, type PadFamily, type PadLayout, type PadProfile, type SeenPad } from '@shared/pads'
 import type { PointerAim } from '@shared/pointer'
 import type { BackupKind, Category, Emulator, EmulatorInput, Game, GameEdit, Notification, Prefs, Profile, ScanFolder, Session, DatabaseStatus } from '@shared/types'
 import { UserError } from './errors'
@@ -143,6 +143,10 @@ const MIGRATIONS = [`
   CREATE TABLE pad_choices (target TEXT NOT NULL, pad TEXT NOT NULL, choice TEXT NOT NULL, PRIMARY KEY (target, pad)) WITHOUT ROWID;
   CREATE TABLE seen_pads (pad TEXT PRIMARY KEY, name TEXT NOT NULL, family TEXT NOT NULL, known INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE game_pads (game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, target TEXT, choice TEXT, aim TEXT);
+`, `
+  CREATE TABLE pad_layouts (pad TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID;
+  CREATE TABLE pad_checks (emulator_id INTEGER NOT NULL REFERENCES emulators(id) ON DELETE CASCADE, pad TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (emulator_id, pad)) WITHOUT ROWID;
+  CREATE TABLE code_pads (code TEXT PRIMARY KEY, title TEXT NOT NULL, target TEXT, choice TEXT, aim TEXT) WITHOUT ROWID;
 `]
 
 export interface BackupRow {
@@ -387,6 +391,7 @@ export class Library {
       this.run('DELETE FROM pad_profiles WHERE id = ?', id)
       this.run('DELETE FROM pad_choices WHERE choice = ?', String(id))
       this.run('UPDATE game_pads SET choice = NULL WHERE choice = ?', String(id))
+      this.run('UPDATE code_pads SET choice = NULL WHERE choice = ?', String(id))
     })
   }
   padChoices(): Record<string, PadChoice> { return Object.fromEntries(this.all('SELECT * FROM pad_choices').map((r) => [choiceKey(String(r.target), String(r.pad)), Library.padChoice(r.choice)!])) }
@@ -397,10 +402,20 @@ export class Library {
   private static padChoice(raw: unknown): PadChoice | null { return raw === null || raw === undefined ? null : raw === 'auto' || raw === 'emulator' ? raw : Number(raw) }
   seenPads(): SeenPad[] { return this.all('SELECT * FROM seen_pads ORDER BY name').map((r) => ({ key: String(r.pad), name: String(r.name), family: String(r.family) as PadFamily, known: r.known === 1 })) }
   notePad({ key, name, family, known }: SeenPad): void { this.run('INSERT OR REPLACE INTO seen_pads VALUES (?, ?, ?, ?)', key, name, family, known ? 1 : 0) }
-  forgetPad(key: string): void { this.transaction(() => { this.run('DELETE FROM seen_pads WHERE pad = ?', key); this.run('DELETE FROM pad_choices WHERE pad = ?', key) }) }
+  forgetPad(key: string): void { this.transaction(() => { this.run('DELETE FROM seen_pads WHERE pad = ?', key); this.run('DELETE FROM pad_choices WHERE pad = ?', key); this.run('DELETE FROM pad_layouts WHERE pad = ?', key); this.run('DELETE FROM pad_checks WHERE pad = ?', key) }) }
+  padLayouts(): Record<string, PadLayout> { return Object.fromEntries(this.all('SELECT * FROM pad_layouts').map((r) => [String(r.pad), cleanLayout(JSON.parse(String(r.data)))])) }
+  setPadLayout(key: string, layout: PadLayout | null): void { if (layout) this.run('INSERT OR REPLACE INTO pad_layouts VALUES (?, ?)', key, JSON.stringify(layout)); else this.run('DELETE FROM pad_layouts WHERE pad = ?', key) }
+  padChecks(): PadCheck[] { return this.all('SELECT data FROM pad_checks').map((r) => JSON.parse(String(r.data)) as PadCheck) }
+  setPadCheck(check: PadCheck): void { this.run('INSERT OR REPLACE INTO pad_checks VALUES (?, ?, ?)', check.emulatorId, check.pad, JSON.stringify(check)) }
+  /** Choix retenus par numéro de jeu : ils valent pour un jeu pas encore installé, ou ajouté de nouveau. */
+  codePads(): { code: string; title: string; target: string | null; choice: PadChoice | null; aim: PointerAim | null }[] { return this.all('SELECT * FROM code_pads').map((r) => ({ code: String(r.code), title: String(r.title), ...Library.padRow(r) })) }
+  setCodePad(code: string, title: string, { target, choice, aim }: ReturnType<typeof Library.padRow>): void {
+    if (target === null && choice === null && aim === null) this.run('DELETE FROM code_pads WHERE code = ?', code)
+    else this.run('INSERT OR REPLACE INTO code_pads VALUES (?, ?, ?, ?, ?)', code, title, target, choice === null ? null : String(choice), aim && JSON.stringify(aim))
+  }
+  static padRow(row: Record<string, unknown> | undefined): { target: string | null; choice: PadChoice | null; aim: PointerAim | null } { return { target: (row?.target as string | null | undefined) ?? null, choice: Library.padChoice(row?.choice), aim: row?.aim ? JSON.parse(String(row.aim)) as PointerAim : null } }
   gamePad(gameId: number): { target: string | null; choice: PadChoice | null; aim: PointerAim | null } {
-    const row = this.all('SELECT * FROM game_pads WHERE game_id = ?', gameId)[0]
-    return { target: (row?.target as string | null | undefined) ?? null, choice: Library.padChoice(row?.choice), aim: row?.aim ? JSON.parse(String(row.aim)) as PointerAim : null }
+    return Library.padRow(this.all('SELECT * FROM game_pads WHERE game_id = ?', gameId)[0])
   }
   setGamePad(gameId: number, patch: Partial<{ target: string | null; choice: PadChoice | null; aim: PointerAim | null }>): void {
     const { target, choice, aim } = { ...this.gamePad(gameId), ...patch }

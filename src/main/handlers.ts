@@ -511,7 +511,10 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     async rumblePad(id) { pads.rumble(integer(id)) },
     async savePadProfile(id, profile, key) { const saved = pads.save(id === null ? null : integer(id), profile, key === null ? null : text(key, 'Manette', 60)); s.changed(); return saved },
     async deletePadProfile(id) { library.deletePadProfile(integer(id)); s.changed(); return true },
-    async setPadChoice(target, key, choice) { pads.choose(text(target, 'Manette émulée', 40), text(key, 'Manette', 60), choice); s.changed(); return true },
+    async setPadChoice(target, key, choice, wide) { pads.choose(text(target, 'Manette émulée', 40), text(key, 'Manette', 60), choice, wide === true); s.changed(); return true },
+    async setPadLayout(key, layout) { pads.setLayout(text(key, 'Manette', 60), layout); s.changed(); return true },
+    async padStatus(key, target) { return pads.status(text(key, 'Manette', 60), text(target, 'Manette émulée', 40)) },
+    async answerPadCheck(id, key, answer) { pads.answer(integer(id), text(key, 'Manette', 60), answer); return true },
     async forgetPad(key) { library.forgetPad(text(key, 'Manette', 60)); s.changed(); return true },
     async exportPadProfiles(ids) {
       const content = pads.exportText(ids.map(integer))
@@ -529,8 +532,8 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       return added
     },
     async gamePad(id) { return pads.gamePad(...played(id)) },
-    async setGamePad(id, patch) { const [game, emulator] = played(id); pads.setGame(game, patch ?? {}); return pads.gamePad(game, emulator) },
-    async resetPointer(id) { const [game, emulator] = played(id); pads.keepPointer(game.id, null); return pads.gamePad(game, emulator) },
+    async setGamePad(id, patch) { const [game, emulator] = played(id); await pads.setGame(game, patch ?? {}); return pads.gamePad(game, emulator) },
+    async resetPointer(id) { const [game, emulator] = played(id); await pads.keepPointer(game.id, null); return pads.gamePad(game, emulator) },
     async startPointer() { live.startPointer() },
     async markPointer(x, y) { return live.markPointer(Number(x), Number(y)) },
 

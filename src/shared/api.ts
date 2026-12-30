@@ -1,6 +1,6 @@
 import type { Friend, ProfileCard, ProfileEdit } from './card'
 import type { EmulatorTuning, GameTuning, LiveSession, RawLine } from './tuning'
-import type { GamePad, PadChoice, PadNews, PadProfile, PadsView } from './pads'
+import type { GamePad, PadCheck, PadChoice, PadLayout, PadNews, PadProfile, PadStatus, PadsView } from './pads'
 import type { PluginDraft, PluginList } from './plugins'
 import type {
   DatabaseStatus, UpdateInfo, Check, ModCheck, ModDraft, ModdingState, InstalledMods, ModEdit, RomInfo, EmulatorCandidate, EmulatorInput, GameEdit, GameSaves, Prefs, RestoreStep, SaveOverview, ScanProgress, ScanResult, Session, SettingsPatch, Snapshot, ThemeColors
@@ -80,7 +80,13 @@ export interface RetroHubApi {
   /** null crée un profil et l'active pour cette manette. */
   savePadProfile(id: number | null, profile: Omit<PadProfile, 'id'>, padKey: string | null): Promise<number>
   deletePadProfile(id: number): Promise<true>
-  setPadChoice(target: string, padKey: string, choice: PadChoice): Promise<true>
+  /** « wide » : pour tous les émulateurs de cette console. */
+  setPadChoice(target: string, padKey: string, choice: PadChoice, wide?: boolean): Promise<true>
+  /** Place réelle des boutons d'un modèle ; null rend celle que connaît Windows. */
+  setPadLayout(padKey: string, layout: PadLayout | null): Promise<true>
+  /** Où en est une manette avec chaque émulateur, étape par étape. */
+  padStatus(padKey: string, target: string): Promise<PadStatus[]>
+  answerPadCheck(emulatorId: number, padKey: string, answer: PadCheck['answer']): Promise<true>
   forgetPad(padKey: string): Promise<true>
   exportPadProfiles(ids: number[]): Promise<string | null>
   /** Renvoie le nombre de profils ajoutés ; null si annulé. */
@@ -199,7 +205,7 @@ const methods: Record<ApiMethod, true> = {
   emulatorTuning: true, setEmulatorTuning: true, resetEmulatorTuning: true, emulatorRaw: true, setEmulatorRaw: true, gameTuning: true, setGameTuning: true, resetGameTuning: true,
   selectGameProfile: true, createGameProfile: true, renameGameProfile: true, resetGameProfile: true, deleteGameProfile: true,
   liveSession: true, setLiveVolume: true, keepLiveVolume: true, pauseGame: true, liveAction: true, quitGame: true, openMenu: true, closeMenu: true, showTuning: true,
-  pads: true, followPads: true, rumblePad: true, savePadProfile: true, deletePadProfile: true, setPadChoice: true, forgetPad: true, exportPadProfiles: true, importPadProfiles: true, gamePad: true, setGamePad: true, resetPointer: true, startPointer: true, markPointer: true,
+  pads: true, followPads: true, rumblePad: true, savePadProfile: true, deletePadProfile: true, setPadChoice: true, setPadLayout: true, padStatus: true, answerPadCheck: true, forgetPad: true, exportPadProfiles: true, importPadProfiles: true, gamePad: true, setGamePad: true, resetPointer: true, startPointer: true, markPointer: true,
   updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, shareProfile: true, stopSharing: true, copyShareLink: true, openShareLink: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,
   chooseBackground: true, clearBackground: true, saveTheme: true, deleteTheme: true, createCategory: true, renameCategory: true,
   deleteCategory: true, setGameCategories: true, sessions: true, saveOverview: true, gameSaves: true, linkSave: true, unlinkSave: true,
