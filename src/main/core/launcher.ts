@@ -1,6 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import type { Game, Platform } from '@shared/types'
 import { buildArgs, checkTemplate, needsCore } from './args'
 import type { Library } from './database'
@@ -13,10 +13,27 @@ const EARLY_EXIT_SECONDS = 10
 
 export interface LaunchPlan { exe: string; args: string[]; emulatorName: string }
 
-/** Démarre un programme sans passer par un interpréteur de commandes. */
+/** Partie en cours, notée sur le disque pour être reconnue si RETRO HUB est fermé puis rouvert. */
+interface Ongoing { gameId: number; session: number; pid: number; exe: string; startedAt: number }
+const POLL_MS = 2000
+
+/** Vrai si ce numéro de processus est toujours celui de cet émulateur : Windows réutilise les numéros. */
+function isStill({ pid, exe }: Ongoing): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile('tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 15_000 }, (error, out) =>
+      resolve(!error && out.toLowerCase().includes(`"${basename(exe).toLowerCase()}","${pid}"`)))
+  })
+}
+const isAlive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM' } }
+
+/**
+ * Démarre un programme sans passer par un interpréteur de commandes.
+ * « detached » : sans lui, Windows fermerait le jeu en même temps que RETRO HUB.
+ */
 export function start(exe: string, args: string[]): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
-    const child = spawn(exe, args, { cwd: dirname(exe), stdio: 'ignore', shell: false })
+    const child = spawn(exe, args, { cwd: dirname(exe), stdio: 'ignore', shell: false, detached: true })
+    child.unref()
     child.once('spawn', () => resolve(child))
     child.once('error', (error) => reject(new UserError('SPAWN_FAILED', `Windows n’a pas pu démarrer ${exe} : ${error.message}`)))
   })
@@ -24,6 +41,7 @@ export function start(exe: string, args: string[]): Promise<ChildProcess> {
 
 export class Launcher {
   private readonly running = new Map<number, { finish: () => void }>()
+  private ongoing: Ongoing[] = []
 
   constructor(
     private readonly library: Library,
@@ -32,8 +50,59 @@ export class Launcher {
     /** Appelé quand l'émulateur se ferme, une fois le temps de jeu enregistré. */
     private readonly onFinished: (gameId: number) => void = () => {},
     /** Permet au Modding Studio de fournir la copie modifiée du jeu. */
-    private readonly romFor: (game: Game) => Promise<string> = async (game) => game.path
+    private readonly romFor: (game: Game) => Promise<string> = async (game) => game.path,
+    /** Fichier où noter les parties en cours. */
+    private readonly journal: string | null = null
   ) {}
+
+  private note(ongoing: Ongoing[]): void {
+    this.ongoing = ongoing
+    if (this.journal) try { writeFileSync(this.journal, JSON.stringify(ongoing)) } catch { /* le jeu passe avant ce suivi */ }
+  }
+
+  /** Au démarrage : reprend le suivi des jeux restés ouverts, et termine proprement ceux fermés entre-temps. */
+  async resume(): Promise<void> {
+    let noted: Ongoing[] = []
+    try { noted = this.journal ? JSON.parse(readFileSync(this.journal, 'utf8')) as Ongoing[] : [] } catch { return }
+    if (!Array.isArray(noted) || !noted.length) return
+    const known = new Set(this.library.gameFiles().map((g) => g.id))
+    const valid = noted.filter((o) => known.has(o?.gameId) && [o.pid, o.session, o.startedAt].every(Number.isSafeInteger) && typeof o.exe === 'string' && !this.running.has(o.gameId))
+    // Réservés avant l'attente : le jeu ne peut pas être lancé une seconde fois pendant la vérification.
+    for (const o of valid) this.running.set(o.gameId, { finish: () => {} })
+    this.note([...this.ongoing, ...valid])
+    const ended = (o: Ongoing): void => {
+      this.running.delete(o.gameId)
+      this.note(this.ongoing.filter((other) => other.session !== o.session))
+      this.onChanged()
+      this.onFinished(o.gameId)
+    }
+    await Promise.all(valid.map(async (o) => {
+      // Fermé pendant l'absence de RETRO HUB : l'heure de fin est inconnue, le temps déjà noté est gardé.
+      if (!await isStill(o)) return ended(o)
+      const finish = this.track(o)
+      const poll = setInterval(() => {
+        if (!this.running.has(o.gameId)) return clearInterval(poll)
+        if (isAlive(o.pid)) return
+        clearInterval(poll)
+        finish()
+        ended(o)
+      }, POLL_MS)
+    }))
+    this.onChanged()
+  }
+
+  /** Enregistre régulièrement le temps de jeu : il survit à une fermeture de RETRO HUB. */
+  private track(o: Ongoing): () => number {
+    const save = (): number => {
+      const seconds = Math.max(0, Math.round((Date.now() - o.startedAt) / 1000))
+      this.library.setSessionSeconds(o.session, seconds)
+      return seconds
+    }
+    const timer = setInterval(save, TICK_MS)
+    const finish = (): number => { clearInterval(timer); this.running.delete(o.gameId); return save() }
+    this.running.set(o.gameId, { finish })
+    return finish
+  }
 
   runningIds(): number[] { return [...this.running.keys()] }
 
@@ -81,20 +150,13 @@ export class Launcher {
       this.library.notify('info', `« ${game.title} » est chiffré`,
         `Si ${plan.emulatorName} reste sur un écran vide, c’est qu’il ne peut pas lire cette copie. Le lancement lui-même a fonctionné.`)
     }
-    const session = this.library.startSession(gameId, plan.emulatorName)
-    const startedAt = performance.now()
-    const save = (): number => {
-      const seconds = Math.round((performance.now() - startedAt) / 1000)
-      this.library.setSessionSeconds(session, seconds)
-      return seconds
-    }
-    // Enregistré régulièrement : le temps de jeu survit à une fermeture de RETRO HUB.
-    const timer = setInterval(save, TICK_MS)
-    const finish = (): number => { clearInterval(timer); this.running.delete(gameId); return save() }
-    this.running.set(gameId, { finish })
+    const ongoing: Ongoing = { gameId, session: this.library.startSession(gameId, plan.emulatorName), pid: child.pid!, exe: plan.exe, startedAt: Date.now() }
+    const finish = this.track(ongoing)
+    this.note([...this.ongoing, ongoing])
     child.once('exit', (code) => {
       if (!this.running.has(gameId)) return
       const seconds = finish()
+      this.note(this.ongoing.filter((other) => other !== ongoing))
       if (code !== 0 && seconds < EARLY_EXIT_SECONDS) {
         this.library.notify('error', `${plan.emulatorName} s’est fermé aussitôt`,
           `Code ${code ?? 'inconnu'}. Vérifiez les arguments, le BIOS éventuel et le format du jeu.`)

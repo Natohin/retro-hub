@@ -35,7 +35,7 @@ Chaque console a un émulateur par défaut ; un jeu peut en utiliser un autre da
 
 ## 3. Jouer
 
-Cliquez sur une jaquette pour ouvrir le jeu, puis sur **Jouer**. Un double-clic le lance directement. Le temps de jeu correspond à la durée d'ouverture de l'émulateur.
+Cliquez sur une jaquette pour ouvrir le jeu, puis sur **Jouer**. Un double-clic le lance directement. Le temps de jeu correspond à la durée d'ouverture de l'émulateur. Vous pouvez fermer RETRO HUB pendant une partie : le jeu continue. Son temps est compté jusqu'au bout si vous rouvrez RETRO HUB avant de quitter le jeu ; sinon, il s'arrête à la fermeture de RETRO HUB.
 
 `Échap` ferme le jeu sélectionné. Les autres raccourcis se modifient dans **Paramètres > Raccourcis**.
 

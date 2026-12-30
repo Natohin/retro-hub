@@ -1,0 +1,2 @@
+Fermer RETRO HUB ne coupe plus le jeu en cours.
+Si vous rouvrez RETRO HUB pendant la partie, elle est reconnue et son temps continue d'être compté.

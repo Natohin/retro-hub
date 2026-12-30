@@ -142,11 +142,13 @@ async function main(home: string): Promise<void> {
     // Une copie modifiée par un mod est déjà prête à l'emploi.
     const path = await mods.launchPath(game)
     return path === game.path ? unpacker.ready(game) : path
-  })
+  }, join(home, 'database', 'parties-en-cours.json'))
   const handlers = createHandlers({
     home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, unpacker, gameExtensions, saves, mods, plugins, platforms, presets, changed, themes,
     window: () => window ?? BrowserWindow.getAllWindows()[0]!
   })
+
+  launcher.resume().catch(background('Reprise des parties en cours'))
 
   for (const method of API_METHODS) {
     ipcMain.handle(`rh:${method}`, async (event, ...args: unknown[]): Promise<Result<unknown>> => {
