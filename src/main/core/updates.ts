@@ -21,7 +21,7 @@ export function checkSource(source: string): string {
 
 async function openRemote(source: string, name: string, fetcher: typeof fetch): Promise<Readable> {
   if (!source.startsWith('https://')) return createReadStream(resolve(source, name))
-  const response = await fetcher(new URL(name, source), { cache: 'no-store', signal: AbortSignal.timeout(name === UPDATE_FILE ? 15_000 : 600_000) })
+  const response = await fetcher(new URL(name, source), { cache: 'no-store', signal: AbortSignal.timeout(name === UPDATE_FILE ? 15_000 : 1_800_000) })
   if (response.url && !response.url.startsWith('https://')) fail('Le serveur renvoie vers une adresse non sécurisée.')
   if (!response.ok || !response.body) fail(`Le serveur a répondu ${response.status}.`)
   return Readable.fromWeb(response.body as Parameters<typeof Readable.fromWeb>[0])
@@ -46,7 +46,7 @@ export async function findUpdate(source: string, current: string, fetcher: typeo
 }
 
 /** Télécharge l'installateur et vérifie son empreinte. Ne le lance pas. */
-export async function downloadUpdate(source: string, info: UpdateInfo, folder: string, fetcher: typeof fetch = fetch): Promise<string> {
+export async function downloadUpdate(source: string, info: UpdateInfo, folder: string, fetcher: typeof fetch = fetch, progress: (done: number) => void = () => {}): Promise<string> {
   await mkdir(folder, { recursive: true })
   const target = join(folder, info.file)
   const partial = `${target}.partiel`
@@ -58,6 +58,7 @@ export async function downloadUpdate(source: string, info: UpdateInfo, folder: s
       if ((size += (chunk as Buffer).length) > info.size) fail('Le fichier est plus gros qu’annoncé.')
       hash.update(chunk as Buffer)
       await output.write(chunk as Buffer)
+      progress(size / info.size)
     }
     await output.close()
     if (size !== info.size || hash.digest('hex') !== info.sha256) fail('Le fichier téléchargé ne correspond pas à l’empreinte annoncée. Il a été effacé.')

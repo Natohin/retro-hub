@@ -145,7 +145,11 @@ await run('plugins', (home) => {
     await answer(files.updates); await button('Dossier…').click(); await button('Rechercher').click()
     await page.getByText('Version 99.0.0 disponible').waitFor(); await button('Télécharger (17 o)').click(); await button('Fermer et installer').waitFor(); await shot('maintenance')
     if (!process.env.RETROHUB_EXE) { await button('Fermer et installer').click(); await page.getByText('seulement depuis la version compilée').waitFor() }
-    await nav('Accueil'); await page.getByText('RETRO HUB 99.0.0 est disponible').waitFor(); await shot('bandeau'); await button('Voir et mettre à jour').click(); await page.getByText('Version 99.0.0 disponible').waitFor()
+    const offer = page.getByRole('dialog', { name: 'Nouvelle version disponible' })
+    await nav('Accueil'); await offer.getByText('99.0.0').waitFor(); await shot('nouvelle-version'); await offer.getByRole('button', { name: 'Plus tard' }).click()
+    await page.getByText('RETRO HUB 99.0.0 est disponible').waitFor(); await shot('bandeau'); await button('Mettre à jour').click()
+    if (!process.env.RETROHUB_EXE) { await offer.getByRole('button', { name: 'Mettre à jour maintenant' }).click(); await offer.getByText('seulement depuis la version compilée').waitFor() }
+    await offer.getByRole('button', { name: 'Plus tard' }).click(); await offer.waitFor({ state: 'detached' })
   })
   await step('au redémarrage, seuls les plugins acceptés et inchangés repartent', async () => {
     await t.restart(); page = t.page

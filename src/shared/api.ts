@@ -192,5 +192,7 @@ export interface Bridge {
   onScan(listener: (progress: ScanProgress) => void): () => void
   /** Le menu de partie demande les réglages d'un jeu. */
   onTuning(listener: (gameId: number) => void): () => void
+  /** Avancement du téléchargement d'une mise à jour, de 0 à 1. */
+  onUpdateProgress(listener: (progress: number) => void): () => void
   pathForFile(file: File): string
 }

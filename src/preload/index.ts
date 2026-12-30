@@ -15,6 +15,7 @@ const bridge: Bridge = {
   onChanged: (listener) => listen<void>('rh:changed', listener),
   onScan: (listener) => listen<ScanProgress>('rh:scan', listener),
   onTuning: (listener) => listen<number>('rh:tuning', listener),
+  onUpdateProgress: (listener) => listen<number>('rh:update', listener),
   pathForFile: (file) => webUtils.getPathForFile(file)
 }
 contextBridge.exposeInMainWorld('retrohub', bridge)

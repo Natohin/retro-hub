@@ -67,6 +67,7 @@ export interface Background {
 
 export function createHandlers(s: Services): RetroHubApi & Background {
   const { library, config, scanner, launcher, platforms, presets, saves, mods, plugins, tuning, live } = s
+  let downloading: Promise<true> | null = null
   let update: { source: string; info: UpdateInfo; path: string | null } | null = null
 
   const pick = async (options: OpenDialogOptions): Promise<string[] | null> => {
@@ -774,14 +775,22 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     async checkUpdate() {
       const source = config.get().updateSource
       const info = await findUpdate(source, app.getVersion())
-      update = info && { source, info, path: null }
+      // Une nouvelle recherche ne fait pas oublier ce qui est déjà téléchargé.
+      if (!info || update?.source !== source || update.info.sha256 !== info.sha256) update = info && { source, info, path: null }
       s.changed()
       return info
     },
     async downloadUpdate() {
       const wanted = update ?? fail('Recherchez d’abord une mise à jour.')
-      wanted.path = await downloadUpdate(wanted.source, wanted.info, join(app.getPath('temp'), 'retrohub-mise-a-jour'))
-      return true
+      let shown = -1
+      const progress = (done: number): void => {
+        const percent = Math.floor(done * 100)
+        if (percent !== shown && !s.window().isDestroyed()) s.window().webContents.send('rh:update', (shown = percent) / 100)
+      }
+      // Deux écrans peuvent le demander : un seul téléchargement écrit le fichier.
+      downloading ??= downloadUpdate(wanted.source, wanted.info, join(app.getPath('temp'), 'retrohub-mise-a-jour'), fetch, progress)
+        .then((path) => { wanted.path = path; return true as const }).finally(() => { downloading = null })
+      return downloading
     },
     async installUpdate() {
       const { path, info } = update ?? fail('Recherchez d’abord une mise à jour.')

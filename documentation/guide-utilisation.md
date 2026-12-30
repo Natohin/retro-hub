@@ -88,7 +88,7 @@ Deux exemples sont dans `documentation\plugins-exemples`.
 
 **Paramètres > Maintenance** vérifie et optimise la base, et en enregistre une copie.
 
-Au démarrage, RETRO HUB regarde si une version plus récente est publiée sur son GitHub et la propose dans un bandeau. Rien n'est téléchargé ni installé sans votre accord ; décochez **Rechercher au démarrage** pour qu'il ne contacte pas GitHub. **Fermer et installer** met à jour le programme sur place, puis le rouvre. Vous pouvez indiquer une autre **source**, un dossier ou une adresse `https://` contenant `latest.json` et l'installateur. L'installateur téléchargé est comparé à l'empreinte annoncée, puis lancé seulement quand vous le demandez. Cette empreinte détecte un fichier abîmé, pas une source malveillante : n'indiquez qu'une source de confiance.
+Au démarrage, RETRO HUB regarde si une version plus récente est publiée sur son GitHub et la propose dans un message. **Mettre à jour maintenant** la télécharge, l'installe et rouvre RETRO HUB, sans passer par GitHub ; **Plus tard** garde un bandeau en haut de la page. Rien n'est téléchargé ni installé sans votre accord ; décochez **Rechercher au démarrage** pour qu'il ne contacte pas GitHub. Vous pouvez indiquer une autre **source**, un dossier ou une adresse `https://` contenant `latest.json` et l'installateur. L'installateur téléchargé est comparé à l'empreinte annoncée, puis lancé seulement quand vous le demandez. Cette empreinte détecte un fichier abîmé, pas une source malveillante : n'indiquez qu'une source de confiance.
 
 ## 10. Déplacer ses dossiers
 

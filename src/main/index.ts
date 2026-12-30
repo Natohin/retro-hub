@@ -210,7 +210,14 @@ async function main(home: string): Promise<void> {
   window.webContents.once('did-finish-load', () => {
     handlers.refreshShare().catch(background('Page de profil'))
     plugins.startAccepted().catch((error) => log('Plugins', error))
-    if (config.get().checkUpdates && config.get().updateSource) handlers.checkUpdate().catch((error) => log('Recherche de mise à jour', error))
+    // Au démarrage de Windows, internet n'est pas toujours prêt : nouvel essai une minute après, puis toutes les six heures.
+    const lookForUpdate = (): void => {
+      const again = (minutes: number): void => { setTimeout(lookForUpdate, minutes * 60_000).unref() }
+      if (!config.get().checkUpdates || !config.get().updateSource) return again(360)
+      handlers.checkUpdate().then(() => again(360), (error) => { log('Recherche de mise à jour', error); again(retries++ < 5 ? 1 : 360) })
+    }
+    let retries = 0
+    lookForUpdate()
   })
   app.on('second-instance', () => {
     if (window?.isMinimized()) window.restore()

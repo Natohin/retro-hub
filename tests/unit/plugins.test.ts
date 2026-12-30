@@ -159,7 +159,8 @@ describe('mises à jour', () => {
     const source = publish()
     expect(await findUpdate(source, '9.0.0')).toBeNull(); expect(await findUpdate(source, '10.0.0')).toBeNull()
     const info = (await findUpdate(source, '8.9.0'))!
-    const path = await downloadUpdate(source, info, join(source, 'sortie'))
+    const steps: number[] = []
+    const path = await downloadUpdate(source, info, join(source, 'sortie'), fetch, (done) => steps.push(done)); expect(steps.at(-1)).toBe(1)
     expect(await isIntact(path, sha256)).toBe(true)
     writeFileSync(path, 'x'); expect(await isIntact(path, sha256)).toBe(false)
   })

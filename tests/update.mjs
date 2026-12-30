@@ -36,11 +36,11 @@ try {
 
   app = await _electron.launch({ executablePath: exe, args: [], env, timeout: 30_000 })
   const page = await app.firstWindow()
-  await page.getByRole('button', { name: 'Voir et mettre à jour' }).click({ timeout: 15_000 }); console.log('ok  mise à jour proposée au démarrage')
-  await page.getByRole('button', { name: /^Télécharger/ }).click(); await page.getByRole('button', { name: 'Fermer et installer' }).waitFor({ timeout: 30_000 })
-  const closed = app.waitForEvent('close', { timeout: 20_000 })
-  await page.getByRole('button', { name: 'Fermer et installer' }).click()
-  await closed; app = null; console.log('ok  application fermée')
+  const update = page.getByRole('dialog', { name: 'Nouvelle version disponible' }).getByRole('button', { name: 'Mettre à jour maintenant' })
+  await update.waitFor({ timeout: 15_000 }); console.log('ok  mise à jour proposée au démarrage')
+  const closed = app.waitForEvent('close', { timeout: 40_000 })
+  await update.click()
+  await closed; app = null; console.log('ok  un seul clic : téléchargée, puis application fermée')
   await until(() => existsSync(exe) && statSync(exe).ctimeMs > before && starts() === 2, 40, 'réouverture'); console.log('ok  programme remplacé puis rouvert')
   assert.equal(readFileSync(join(target, 'games', 'a-moi.txt'), 'utf8'), 'a-moi'); console.log('ok  données intactes')
 } finally {

@@ -1,0 +1,1 @@
+Quand une nouvelle version existe, un message s'affiche au démarrage. Un seul clic la télécharge, l'installe et rouvre RETRO HUB, sans passer par GitHub.
