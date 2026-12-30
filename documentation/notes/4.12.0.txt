@@ -1,0 +1,7 @@
+La manette marche maintenant dans melonDS 1.x, même jamais ouvert.
+Cinq étapes montrent où un problème de manette se trouve.
+Jusqu'à quatre joueurs, une manette chacun.
+Sur DS, le joystick droit déplace le stylet.
+Un profil peut valoir pour une console, un émulateur ou un seul jeu.
+Une manette inconnue s'apprend une fois pour toutes les consoles.
+Azahar, Citra, Mesen et Snes9x sont réglés au lancement.

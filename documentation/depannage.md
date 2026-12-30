@@ -19,7 +19,7 @@
 | « Le jeu original ou sa copie modifiée a changé » | Ouvrez **Modding** et appliquez à nouveau le profil. |
 | Un mod ne peut pas être retiré, fichier occupé | Fermez l'émulateur, puis cliquez à nouveau sur **Revenir à l'original**. |
 | Un plugin s'est désactivé | La raison est affichée sous son nom et dans la cloche. |
-| La manette ne répond pas dans un jeu | Branchez-la avant de lancer le jeu et essayez-la dans **Manettes**. Regardez la ligne **Manette** du menu de lancement : elle dit quels réglages sont employés. |
+| La manette ne répond pas dans un jeu | Branchez-la avant de lancer le jeu et essayez-la dans **Manettes**. Regardez ensuite les cinq étapes de cet onglet : la première qui n'est pas verte dit où ça bloque. |
 | Deux manettes apparaissent pour une seule | Steam ou DS4Windows en crée une copie. Fermez-le, ou choisissez la bonne dans **Manettes > Préférences**. |
 | Le curseur de la Wii est décalé | Menu en jeu, puis **Caler le curseur**. |
 | Mauvaise console | Corrigez-la dans **Paramètres du jeu**. |

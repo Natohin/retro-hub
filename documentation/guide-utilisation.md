@@ -155,22 +155,33 @@ L'onglet **Manettes** montre les manettes branchées (USB ou Bluetooth), leur ba
 Au lancement d'un jeu, RETRO HUB reconnaît la manette et écrit ses touches dans le fichier de l'émulateur, puis remet les vôtres à la fin. Le choix se fait dans cet ordre :
 
 1. la configuration choisie pour ce jeu, dans le menu de lancement ;
-2. celle choisie dans l'onglet Manettes pour cette manette et cette manette émulée ;
+2. celle choisie pour cet émulateur, puis pour cette console, dans l'onglet Manettes ;
 3. en **Automatique** : vos réglages déjà faits dans l'émulateur pour cette manette, sinon la correspondance de RETRO HUB.
 
 **Nouveau profil** permet de changer chaque bouton, les joysticks, les zones mortes et les axes. Un profil s'exporte dans un fichier `.rhpads`.
+
+Le choix fait pour un jeu suit son numéro : il est retrouvé si le jeu est ajouté plus tard ou sur un autre PC, après import du profil.
+
+**Cinq étapes** disent où un problème se trouve : manette vue par Windows, reconnue, configuration chargée, liée à l'émulateur, commandes reçues dans le jeu. Aucun émulateur ne dit s'il reçoit les commandes : la dernière étape reste « à confirmer » jusqu'à votre réponse.
+
+**Manette inconnue** : indiquez une fois la place de ses boutons. Elle marche ensuite pour toutes les consoles.
+
+**Plusieurs joueurs** : la deuxième manette branchée devient celle du joueur 2, et ainsi de suite. Dans Dolphin et Eden jusqu'à quatre joueurs ; dans PCSX2, DuckStation, Mesen et Snes9x jusqu'à deux.
+
+**Écran tactile** (DS, 3DS) : le joystick droit déplace le stylet et la gâchette droite appuie sur l'écran. Pour la 3DS, c'est à activer dans un profil.
 
 Si la manette se débranche pendant le jeu, la partie est mise en pause. Rebranchez la même et reprenez. Une autre manette demande de relancer le jeu : les émulateurs ne relisent pas leurs touches en cours de partie.
 
 | Émulateur | Manettes réglées par RETRO HUB |
 | --- | --- |
-| Dolphin, melonDS, mGBA, Lime3DS, PCSX2, DuckStation | Toutes celles que Windows voit |
+| Dolphin, melonDS (0.9 et 1.x), mGBA, Lime3DS, Azahar, Citra, PCSX2, DuckStation | Toutes celles que Windows voit |
 | Eden | Toutes, sauf celles qu'il lit avec son propre pilote : à choisir dans Eden |
 | PPSSPP | Xbox, PS4, PS5, Switch Pro |
-| DeSmuME, No$GBA | Toutes, par leurs numéros de boutons Windows |
-| RetroArch et les autres | Aucune : ils gèrent eux-mêmes leurs manettes |
+| DeSmuME, No$GBA, Mesen, Snes9x | Toutes, par leurs numéros de boutons Windows |
+| RetroArch, Flycast, Stella | Aucune : ils reconnaissent eux-mêmes les manettes courantes |
+| Project64, MAME, redream, Kega Fusion | Aucune : à régler dans l'émulateur |
 
-RETRO HUB règle le joueur 1. Un émulateur sans fichier de réglages doit avoir été ouvert une fois.
+No$GBA, PCSX2, DuckStation et Mesen doivent avoir été ouverts une fois avant.
 
 **Vibration des manettes**, dans les préférences de l'onglet, coupe la vibration dans Dolphin, Eden, PCSX2 et DuckStation dès le lancement suivant. Les autres émulateurs n'ont pas ce réglage.
 
