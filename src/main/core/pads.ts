@@ -171,6 +171,8 @@ export class PadManager {
     const none: Decision = { targets: targets.map((t) => t.id), target: null, pad: null, choice: null, using: 'none', profileName: '', profiles: [], pointer: driver === 'dolphin' && game.platformId === 'wii', calibrated: saved.aim !== null, note: '', info: null, all: [], profile: null }
     const target = targets.find((t) => t.id === saved.target) ?? targets[0]
     if (!target) return { ...none, note: driver ? '' : `${emulator.name} gère lui-même ses manettes.` }
+    const blocked = this.tuning.blocked(emulator)
+    if (blocked) return { ...none, target: target.id, using: 'blocked', note: blocked }
     const writer = PAD_WRITERS[target.driver]!
     let all: PadInfo[]
     try { all = await this.reader.list(writer.hints) } catch (error) { this.log('Lecture des manettes', error); return { ...none, target: target.id, note: (error as Error).message } }
@@ -184,7 +186,7 @@ export class PadManager {
     const own = valid(saved.choice)
     const choice = own ?? valid(choices[choiceKey(target.id, pad.key)]) ?? 'auto'
     const base = { ...none, target: target.id, pad, choice: own, profiles: fits.map(({ id, name }) => ({ id, name })), info, all }
-    const ctx: PadContext = { pad: info, all, get, aim: EXACT }
+    const style = this.tuning.driver(emulator)?.style, ctx: PadContext = { pad: info, all, get, aim: EXACT, style }
     if (choice === 'emulator') return { ...base, using: 'emulator', note: `Réglages de ${emulator.name}.` }
     const refused = writer.refuse?.(ctx)
     if (refused) return { ...base, using: 'emulator', note: refused }
@@ -220,7 +222,7 @@ export class PadManager {
       const aim = pointerSync ? this.library.gamePad(game.id).aim ?? EXACT : DOLPHIN_ORIGINAL
       const d = await this.decide(game, emulator, get)
       const lines: PadLine[] = d.info && (d.using === 'profile' || d.using === 'default')
-        ? writePad(d.target!, d.profile?.data ?? defaultData(targetById(d.target!)!, d.pad!.family), { pad: d.info, all: d.all, get, aim }) : []
+        ? writePad(d.target!, d.profile?.data ?? defaultData(targetById(d.target!)!, d.pad!.family), { pad: d.info, all: d.all, get, aim, style: this.tuning.driver(emulator)?.style }) : []
       let mouse = lines.some((l) => l.key === 'IR/Up' && l.value.includes(KEYBOARD))
       if (wii && !lines.some((l) => l.key === 'IR/Total Yaw') && get('wiimote', 'Wiimote1', 'Source') !== '2') {
         mouse = (get('wiimote', 'Wiimote1', 'IR/Up') ?? '').includes('Cursor')

@@ -236,6 +236,28 @@ describe('lancement', () => {
     s.prefs.rumble = true; await s.launch(mario, eden); expect(s.line(file, 'vibration_enabled')).toBe('true'); s.tuning.finish(mario.id)
     expect(silence('pcsx2', [{ file: 'main', section: 'Pad1', key: 'LargeMotor', value: 'SDL-0/LargeMotor' }, { file: 'main', section: 'Pad1', key: 'Cross', value: 'SDL-0/FaceSouth' }], (_, section, key) => (section === 'Pad2' && key === 'SmallMotor' ? 'SDL-1/SmallMotor' : null)).map((l) => `${l.section}/${l.key}=${l.value}`)).toEqual(['Pad1/Cross=SDL-0/FaceSouth', 'Pad2/SmallMotor='])
   })
+  it('règle melonDS quel que soit son âge : jamais ouvert, avant 1.0, depuis 1.0, ou réglé pour une autre manette', async () => {
+    const s = setup([XBOX]), diamond = s.game('diamant.nds', 'nds'), T = { Up: 17891585, A: 1, B: 0, Start: 7 }
+    const old = s.emulator('melonDS', 'melonDS.exe', ['nds']), ini = join(s.dir, 'melonDS', 'melonDS.ini')
+    const recent = s.emulator('melonDS 1', 'melonDS.exe', ['nds']), toml = join(s.dir, 'melonDS 1', 'melonDS.toml'); s.put(recent.exePath, 'MZ…melonDS.toml…')
+    const check = async (emulator: typeof old, path: string, prefix = ''): Promise<string> => { await s.launch(diamond, emulator); for (const [k, v] of Object.entries(T)) expect(s.line(path, prefix + k), k).toBe(String(v)); return readFileSync(path, 'utf8') }
+    // Jamais ouvert : le fichier est créé pour la partie, puis enlevé.
+    await check(old, ini, 'Joy_'); s.tuning.finish(diamond.id); expect(existsSync(ini)).toBe(false)
+    expect(await check(recent, toml)).toMatch(/\[Instance0\]\s+JoystickID = 0\s+[\s\S]*\[Instance0\.Joystick\]/); s.tuning.finish(diamond.id); expect(existsSync(toml)).toBe(false)
+    // Boutons d'une manette PS4 : ses flèches (11 à 14) n'existent pas sur une manette Xbox.
+    const other = 'A = 1\nB = 0\nUp = 11\nDown = 12\nLeft = 13\nRight = 14\nStart = 6\n', file = `LimitFPS = true\n\n[Instance0]\nJoystickID = 0\n\n[Instance0.Joystick]\n${other}`
+    s.put(toml, file); await check(recent, toml); s.tuning.finish(diamond.id); expect(readFileSync(toml, 'utf8')).toBe(file)
+    const before = other.replace(/^/gm, 'Joy_').replace(/ = /g, '=').replace(/Joy_$/, ''); s.put(ini, before); await check(old, ini, 'Joy_'); s.tuning.finish(diamond.id); expect(readFileSync(ini, 'utf8')).toBe(before)
+    // Déjà réglé pour celle-ci : rien ne change.
+    s.now.pads = [pad({ guid: '03008fe54c050000cc09000000006800' })]; expect((await s.pads.gamePad(diamond, recent)).using).toBe('emulator'); expect((await s.pads.gamePad(diamond, old)).using).toBe('emulator')
+    // 1.x encore à l'ancien fichier : il le reprendra à son premier démarrage.
+    const mixed = s.emulator('melonDS 2', 'melonDS.exe', ['nds']); s.put(mixed.exePath, 'melonDS.toml'); const kept = s.put(join(s.dir, 'melonDS 2', 'melonDS.ini'), before)
+    s.now.pads = [XBOX]; await check(mixed, kept, 'Joy_'); s.tuning.finish(diamond.id)
+  })
+  it('dit quand il ne peut rien écrire', async () => {
+    const s = setup([XBOX]), god = s.game('god.iso', 'ps2'), pcsx2 = s.emulator('PCSX2', 'pcsx2-qt.exe', ['ps2'])
+    expect(await s.pads.gamePad(god, pcsx2)).toMatchObject({ using: 'blocked', note: expect.stringContaining('Ouvrez PCSX2 une première fois') })
+  })
   it('signale la manette débranchée, puis revenue', async () => {
     const s = setup([PS4]), wii = s.game('a.iso', 'wii')
     await s.launch(wii, s.dolphin); s.pads.started(wii.id)

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import {
   cleanValue, fromLevel, PRESETS, sameValue, toLevel, VOLUME,
@@ -48,7 +48,26 @@ export class TuningManager {
   }
 
   // ─── Fichiers ────────────────────────────────────────────
-  driver(emulator: Emulator): TuningDriver | null { return driverFor(matchPreset(emulator.exePath, this.presets).presetId) }
+  driver(emulator: Emulator): TuningDriver | null {
+    const driver = driverFor(matchPreset(emulator.exePath, this.presets).presetId)
+    if (!driver?.newer || !this.contains(emulator.exePath, driver.newer.marker)) return driver
+    // À son premier démarrage, la nouvelle version reprend les réglages de l'ancienne : ils sont encore dans l'ancien fichier.
+    return !existsSync(this.paths(driver.newer.driver, emulator.exePath).main!) && existsSync(this.paths(driver, emulator.exePath).main!) ? driver : driver.newer.driver
+  }
+  private readonly read = new Map<string, boolean>()
+  /** Le programme contient-il ce texte ? Relu seulement si le programme a changé. */
+  private contains(exe: string, text: string): boolean {
+    try {
+      const { size, mtimeMs } = statSync(exe), id = `${exe}|${size}|${mtimeMs}|${text}`
+      if (!this.read.has(id)) this.read.set(id, readFileSync(exe).includes(text))
+      return this.read.get(id)!
+    } catch { return false }
+  }
+  /** Pourquoi rien ne peut être écrit pour cet émulateur ; null si tout va bien. */
+  blocked(emulator: Emulator): string | null {
+    const driver = this.driver(emulator)
+    return driver?.firstRun && !existsSync(this.paths(driver, emulator.exePath).main!) ? `Ouvrez ${emulator.name} une première fois : il créera son fichier de réglages, sans lequel la manette ne peut pas être réglée.` : null
+  }
 
   private expand(text: string, exe: string): string { return text.replace(/\{(exe|appdata|localappdata|documents)\}/g, (_, name: 'exe' | 'appdata' | 'localappdata' | 'documents') => (name === 'exe' ? dirname(exe) : this.folders[name])) }
   private locate(places: { path: string; when: string }[], exe: string): string {
@@ -296,9 +315,10 @@ export class TuningManager {
       this.applied = [...this.applied.filter((a) => a.gameId !== game.id), { gameId: game.id, changes, level: volume, relative, values: Object.fromEntries(view.options.map((o) => [o.id, view.resolved[o.id]!.value])) }]
       this.note()
     }
-    if (!driver || view.problem) { keep([], relative ? 1 : level); return [] }
+    if (!driver || (view.problem && driver.firstRun)) { keep([], relative ? 1 : level); return [] }
     // Volume jamais choisi : on garde exactement celui de l'émulateur, sans arrondi.
-    const files = this.open(driver, emulator)
+    // Jamais ouvert : ses fichiers n'existent pas encore, mais il lira ceux que la manette demande.
+    const files = new Files(driver, this.paths(driver, emulator.exePath))
     const exact = relative ? driver.volume?.level(this.settledVolume(files)) ?? 1 : level
     const args = view.options.flatMap((o) => (o.args && sameValue(view.resolved[o.id]!.value, o.on!) ? o.args : []))
     if (this.busy(files)) {
@@ -314,7 +334,7 @@ export class TuningManager {
       const file = own?.get(section, `${key}\\use_global`) === 'false' ? own : main
       const before = file?.get(section, key) ?? null
       if (!file || sameValue(before, value) || (before === null && !driver.sparse)) return
-      changes.push({ path: file.path, style: driver.style, section, key, before, written: value, ...(force && { force }), ...(driver.qt && { qtBefore: file.get(section, `${key}\\default`) }) })
+      changes.push({ path: file.path, style: driver.style, section, key, before, written: value, ...(force && { force }), ...(!file.has(section) && { added: true }), ...(driver.qt && { qtBefore: file.get(section, `${key}\\default`) }) })
     }
     for (const option of view.options) {
       const { value, source } = view.resolved[option.id]!
@@ -334,7 +354,7 @@ export class TuningManager {
       const planned = changes.find((c) => c.path === path && c.section === section && c.key === key)
       if (planned && wins) { planned.written = value; continue }
       const before = file?.get(section, key) ?? null
-      if (sameValue(before ?? '', value) || !existsSync(dirname(path)) || planned) continue
+      if (sameValue(before ?? '', value) || planned) continue
       // L'émulateur réécrit ces lignes à sa façon : elles sont rendues dans tous les cas.
       changes.push({ path, style: driver.style, section, key, before, written: value, force: true, ...(!file && { created: true }), ...(file && !file.has(section) && { added: true }), ...(driver.qt && { qtBefore: file?.get(section, `${key}\\default`) ?? null }) })
     }
@@ -343,7 +363,7 @@ export class TuningManager {
     keep(changes, exact)
     for (const path of new Set(changes.map((c) => c.path))) {
       if (existsSync(path)) this.secure(path)
-      else writeFileSync(path, '')
+      else { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, '') }
       const file = new IniFile(path, driver.style)
       for (const c of changes) if (c.path === path) { file.set(c.section, c.key, c.written); if (driver.qt) file.set(c.section, `${c.key}\\default`, 'false') }
       file.save()

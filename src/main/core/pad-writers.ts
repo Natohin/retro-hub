@@ -12,6 +12,8 @@ export interface PadContext {
   all: PadInfo[]
   get(file: string, section: string, key: string): string | null
   aim: PointerAim
+  /** Forme des lignes du fichier principal : melonDS en a deux selon sa version. */
+  style?: string
 }
 export interface PadWriter {
   /** Réglages de SDL propres à l'émulateur : ils changent le numéro et l'identifiant des manettes. */
@@ -270,19 +272,35 @@ const eden: PadWriter = {
 
 // ─── DS et Game Boy Advance ────────────────────────────────
 const capital = (id: string): string => id[0]!.toUpperCase() + id.slice(1)
+const FACES = ['south', 'east', 'west', 'north', 'lb', 'rb', 'lt', 'rt', 'start', 'back']
+/** Avant melonDS 1.0 : « Joy_A » en tête de melonDS.ini. Ensuite : « A » dans [Instance0.Joystick] de melonDS.toml. */
+const melonAt = (ctx: PadContext): { root: string; section: string; key: (id: string) => string } => (ctx.style === 'spaced'
+  ? { root: 'Instance0', section: 'Instance0.Joystick', key: capital } : { root: '', section: '', key: (id) => `Joy_${capital(id)}` })
+/** Un bouton et un axe tiennent dans le même nombre. */
+function melonCode(raws: (Raw | null)[]): number {
+  const digital = raws.find((r) => r?.kind === 'button' || r?.kind === 'hat'), axis = raws.find((r) => r?.kind === 'axis')
+  const low = digital?.kind === 'button' ? digital.n : digital?.kind === 'hat' ? 0x100 | (digital.n << 4) | { n: 1, e: 2, s: 4, w: 8 }[digital.way] : 0xffff
+  const high = axis?.kind === 'axis' ? 0x10000 | ((axis.full ? 2 : axis.sign === '-' ? 1 : 0) << 20) | (axis.n << 24) : 0
+  return digital || axis ? low | high : -1
+}
 const melonds: PadWriter = {
   hints: ['SDL_JOYSTICK_RAWINPUT=1'],
-  // melonDS ne note qu'un numéro de manette : ses boutons peuvent venir d'un autre modèle.
-  bound: (ctx) => ['A', 'B', 'Up'].some((key) => (ctx.get('main', '', `Joy_${key}`) ?? '-1') !== '-1'),
+  // melonDS ne note pas le modèle de la manette : ses numéros peuvent venir d'une autre. On les compare à celle qui est branchée.
+  bound(ctx) {
+    const table = sdl2Raw(ctx.pad, true), at = melonAt(ctx)
+    const plays = (id: string, inputs: string[]): boolean => {
+      const value = Number(ctx.get('main', at.section, at.key(id)) ?? -1)
+      return value !== -1 && inputs.some((input) => { const code = melonCode([rawOf(table, input)]); return code !== -1 && ((value & 0xffff) !== 0xffff && (value & 0xffff) === (code & 0xffff) || (value & 0x10000) !== 0 && (code & 0x10000) !== 0 && value >> 20 === code >> 20) })
+    }
+    if (ctx.pad.known) return plays('up', ['up', 'ly-']) && plays('down', ['down', 'ly+']) && plays('left', ['left', 'lx-']) && plays('right', ['right', 'lx+']) && ['a', 'b'].every((id) => plays(id, FACES))
+    return ['a', 'b', 'up'].every((id) => { const value = Number(ctx.get('main', at.section, at.key(id)) ?? -1), low = value & 0xffff; return value !== -1 && (low === 0xffff || (low & 0x100 ? ((low >> 4) & 15) < ctx.pad.hats : low < ctx.pad.buttons)) })
+  },
   lines(target, data, ctx) {
     const table = sdl2Raw(ctx.pad, true)
-    const lines: PadLine[] = [{ file: 'main', section: '', key: 'JoystickID', value: String(indexAmong(ctx, () => true)) }]
+    const at = melonAt(ctx)
+    const lines: PadLine[] = [{ file: 'main', section: at.root, key: 'JoystickID', value: String(indexAmong(ctx, () => true)) }]
     each(target, data, (id, inputs) => {
-      const raws = inputs.map((input) => rawOf(table, input))
-      const digital = raws.find((r) => r?.kind === 'button' || r?.kind === 'hat'), axis = raws.find((r) => r?.kind === 'axis')
-      const low = digital?.kind === 'button' ? digital.n : digital?.kind === 'hat' ? 0x100 | (digital.n << 4) | { n: 1, e: 2, s: 4, w: 8 }[digital.way] : 0xffff
-      const high = axis?.kind === 'axis' ? 0x10000 | ((axis.full ? 2 : axis.sign === '-' ? 1 : 0) << 20) | (axis.n << 24) : 0
-      lines.push({ file: 'main', section: '', key: `Joy_${capital(id)}`, value: String(digital || axis ? low | high : -1) })
+      lines.push({ file: 'main', section: at.section, key: at.key(id), value: String(melonCode(inputs.map((input) => rawOf(table, input)))) })
     })
     return lines
   }

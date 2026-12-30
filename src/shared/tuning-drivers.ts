@@ -31,6 +31,10 @@ export interface TuningDriver {
   /** Réglages par jeu de l'émulateur lui-même : « {id} » est le numéro du jeu. */
   perGame?: { path: string; when: string }[]
   notes: string[]
+  /** L'émulateur doit créer lui-même son fichier : le commencer à sa place sauterait son assistant de premier démarrage. */
+  firstRun?: true
+  /** Version plus récente, aux fichiers différents : reconnue à un texte que seul son programme contient. */
+  newer?: { marker: string; driver: TuningDriver }
 }
 
 type Extra = Partial<Pick<TuningOption, 'hint' | 'quick' | 'unit' | 'step' | 'common' | 'args' | 'on' | 'off'>>
@@ -231,7 +235,7 @@ const mgba: TuningDriver = {
 }
 
 const ml = from('main', ['1', '0'])
-const melonds: TuningDriver = {
+const melonds0: TuningDriver = {
   id: 'melonds', style: 'compact', keyStyle: 'qt',
   files: { main: [{ path: '{exe}/melonDS.ini', when: '{exe}/melonDS.ini' }, { path: '{localappdata}/melonDS/melonDS.ini', when: '' }] },
   volume: { file: 'main', section: '', key: 'AudioVolume', fallback: '256', ...linear(256) },
@@ -278,8 +282,29 @@ const melonds: TuningDriver = {
     { id: 'swap', touches: ['/ScreenSwap'], label: 'Inverser les écrans', keys: 'F13', from: { file: 'main', section: '', key: 'HKKey_SwapScreens' } },
     { id: 'fast', touches: ['/LimitFPS'], label: 'Avance rapide', keys: 'F14', from: { file: 'main', section: '', key: 'HKKey_FastForwardToggle' } }
   ],
-  notes: ['La manette se règle dans melonDS : ses numéros de boutons dépendent du modèle.']
+  notes: ['La manette se règle dans l’onglet Manettes.']
 }
+/** melonDS 1.0 a tout renommé et rangé dans melonDS.toml. Table tirée de sa propre fonction de reprise des anciens réglages. */
+const MELON1: Record<string, string> = {
+  '3DRenderer': '3D/Renderer', GL_ScaleFactor: '3D.GL/ScaleFactor', GL_BetterPolygons: '3D.GL/BetterPolygons', Threaded3D: '3D.Soft/Threaded', ScreenFilter: 'Screen/Filter', ScreenUseGL: 'Screen/UseGL', ScreenVSync: 'Screen/VSync',
+  LimitFPS: '/LimitFPS', AudioSync: '/AudioSync', PauseLostFocus: '/PauseLostFocus', JIT_Enable: 'JIT/Enable', JIT_MaxBlockSize: 'JIT/MaxBlockSize', JIT_FastMemory: 'JIT/FastMemory', AudioInterp: 'Audio/Interpolation', AudioBitrate: 'Audio/BitDepth',
+  ...Object.fromEntries(['ScreenLayout', 'ScreenSizing', 'ScreenSwap', 'ScreenRotation', 'IntegerScaling', 'ShowOSD'].map((k) => [k, `Instance0.Window0/${k}`])), ConsoleType: 'Emu/ConsoleType', DirectBoot: 'Emu/DirectBoot', EnableCheats: 'Instance0/EnableCheats', MouseHide: 'Mouse/Hide',
+  AudioVolume: 'Instance0.Audio/Volume', HKKey_FullscreenToggle: 'Instance0.Keyboard/HK_FullscreenToggle', HKKey_SwapScreens: 'Instance0.Keyboard/HK_SwapScreens', HKKey_FastForwardToggle: 'Instance0.Keyboard/HK_FrameLimitToggle'
+}
+const melon1Place = (key: string): { section: string; key: string } => { const [section, name] = (MELON1[key] ?? key.replace(/^Key_/, 'Instance0.Keyboard/')).split('/'); return { section: section!, key: name! } }
+const melonFlags = new Set(melonds0.options.filter((o) => o.kind === 'switch' && o.file).map((o) => o.id))
+const melon1Value = (id: string, value: string): string => (melonFlags.has(id) ? (value === '1' ? 'true' : 'false') : value)
+const melonds1: TuningDriver = {
+  ...melonds0, style: 'spaced', sparse: true,
+  files: { main: [{ path: '{exe}/portable/melonDS.toml', when: '{exe}/portable' }, { path: '{localappdata}/melonDS/melonDS.toml', when: '{localappdata}/melonDS/melonDS.toml' }, { path: '{exe}/melonDS.toml', when: '' }] },
+  options: melonds0.options.map((o) => (o.file ? { ...o, ...melon1Place(o.key), fallback: melon1Value(o.id, o.fallback), ...(o.kind === 'switch' && { on: 'true', off: 'false' }) } : o)),
+  presets: Object.fromEntries(Object.entries(melonds0.presets).map(([name, values]) => [name, Object.fromEntries(Object.entries(values).map(([id, v]) => [id, melon1Value(id, v)]))])) as TuningDriver['presets'],
+  volume: { ...melonds0.volume!, ...melon1Place('AudioVolume') },
+  hotkeys: melonds0.hotkeys!.map((h) => ({ ...h, ...melon1Place(h.key) })),
+  fullscreenKeys: { ...melonds0.fullscreenKeys!, from: { file: 'main', ...melon1Place('HKKey_FullscreenToggle') } },
+  live: melonds0.live.map((a) => ({ ...a, from: { file: 'main', ...melon1Place(a.from!.key) } }))
+}
+const melonds: TuningDriver = { ...melonds0, newer: { marker: 'melonDS.toml', driver: melonds1 } }
 
 const ds = from('main', ['1', '0'])
 const desmume: TuningDriver = {
@@ -389,20 +414,20 @@ const dolphin: TuningDriver = {
 }
 
 const nogba: TuningDriver = {
-  id: 'nogba', style: 'nocash', keyStyle: 'qt', options: [], presets: { performance: {}, balanced: {}, quality: {} }, volume: null, fullscreenKeys: null, live: [],
+  id: 'nogba', firstRun: true, style: 'nocash', keyStyle: 'qt', options: [], presets: { performance: {}, balanced: {}, quality: {} }, volume: null, fullscreenKeys: null, live: [],
   files: { main: [{ path: '{exe}/NO$GBA.INI', when: '' }] },
   notes: ['No$GBA ne documente pas les valeurs admises par ses options. RETRO HUB règle son volume, le met en pause et montre son fichier de réglages, sans deviner le reste.']
 }
 
 /** Émulateurs dont RETRO HUB règle les manettes et le volume ; le reste de leurs options reste chez eux. */
-const padsOnly = (id: string, name: string, files: TuningDriver['files']): TuningDriver => ({
+const padsOnly = (id: string, name: string, files: TuningDriver['files'], more: Partial<TuningDriver> = {}): TuningDriver => ({
   id, style: 'spaced', keyStyle: 'qt', sparse: true, options: [], presets: { performance: {}, balanced: {}, quality: {} }, volume: null, fullscreenKeys: null, live: [], files,
-  notes: [`RETRO HUB règle les manettes et le volume de ${name}. Ses autres réglages se changent dans ${name}, ou ligne par ligne ci-dessous.`]
+  notes: [`RETRO HUB règle les manettes et le volume de ${name}. Ses autres réglages se changent dans ${name}, ou ligne par ligne ci-dessous.`], ...more
 })
-const pcsx2 = padsOnly('pcsx2', 'PCSX2', { main: [{ path: '{exe}/inis/PCSX2.ini', when: '{exe}/portable.ini' }, { path: '{exe}/inis/PCSX2.ini', when: '{exe}/portable.txt' }, { path: '{documents}/PCSX2/inis/PCSX2.ini', when: '' }] })
+const pcsx2 = padsOnly('pcsx2', 'PCSX2', { main: [{ path: '{exe}/inis/PCSX2.ini', when: '{exe}/portable.ini' }, { path: '{exe}/inis/PCSX2.ini', when: '{exe}/portable.txt' }, { path: '{documents}/PCSX2/inis/PCSX2.ini', when: '' }] }, { firstRun: true })
 const duckstation = padsOnly('duckstation', 'DuckStation', { main: [
   { path: '{exe}/settings.ini', when: '{exe}/portable.txt' }, { path: '{exe}/settings.ini', when: '{exe}/settings.ini' }, { path: '{documents}/DuckStation/settings.ini', when: '{documents}/DuckStation/settings.ini' }, { path: '{localappdata}/DuckStation/settings.ini', when: '' }
-] })
+] }, { firstRun: true })
 const ppssppFile = (name: string) => [{ path: `{documents}/PPSSPP/PSP/SYSTEM/${name}.ini`, when: '{exe}/installed.txt' }, { path: `{exe}/memstick/PSP/SYSTEM/${name}.ini`, when: '{exe}/memstick' }, { path: `{documents}/PPSSPP/PSP/SYSTEM/${name}.ini`, when: '' }]
 const ppsspp = padsOnly('ppsspp', 'PPSSPP', { main: ppssppFile('ppsspp'), controls: ppssppFile('controls') })
 

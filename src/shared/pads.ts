@@ -281,7 +281,7 @@ export interface GamePad {
   pad: SeenPad | null
   /** Choix propre au jeu ; null : celui de la manette. */
   choice: PadChoice | null
-  using: 'profile' | 'default' | 'emulator' | 'unset' | 'none'
+  using: 'profile' | 'default' | 'emulator' | 'unset' | 'blocked' | 'none'
   profileName: string
   profiles: { id: number; name: string }[]
   /** Pointeur Wii calé pour ce jeu. */
