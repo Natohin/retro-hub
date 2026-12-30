@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { cleanLaunch, DEFAULT_LAUNCH } from '@shared/tuning'
 import { isColor } from '@shared/themes'
 import type { EmulatorPreset, Platform, Settings, Theme, ThemeColors } from '@shared/types'
 
@@ -23,7 +24,7 @@ export const OFFICIAL_UPDATES = 'https://github.com/Natohin/retro-hub/releases/l
 
 const DEFAULTS: Settings = {
   gamesDir: 'games', savesDir: 'saves', activeProfile: 1, autoBackup: true, keepBackups: 10, scanOnStart: false, minimizeOnLaunch: false,
-  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, searchPc: true, emulatorDirs: [], ignoredEmulators: [], shares: {}
+  updateSource: OFFICIAL_UPDATES, checkUpdates: true, autoAdd: true, autoCovers: true, searchPc: true, emulatorDirs: [], ignoredEmulators: [], shares: {}, launch: DEFAULT_LAUNCH
 }
 
 export class Config {
@@ -63,7 +64,8 @@ export class Config {
       searchPc: flag(stored?.searchPc, DEFAULTS.searchPc),
       emulatorDirs: texts(stored?.emulatorDirs),
       ignoredEmulators: texts(stored?.ignoredEmulators),
-      shares: Object.fromEntries(Object.entries(stored?.shares ?? {}).filter(([, s]) => /^[a-z0-9-]+$/.test(s?.slug) && /^https:\/\//.test(s.url) && typeof s.hash === 'string'))
+      shares: Object.fromEntries(Object.entries(stored?.shares ?? {}).filter(([, s]) => /^[a-z0-9-]+$/.test(s?.slug) && /^https:\/\//.test(s.url) && typeof s.hash === 'string')),
+      launch: cleanLaunch(stored?.launch)
     }
     if (typeof stored?.displayName === 'string' && stored.displayName.trim()) this.legacy.displayName = stored.displayName.trim().slice(0, 40)
     if (typeof stored?.coverSize === 'number') this.legacy.coverSize = stored.coverSize

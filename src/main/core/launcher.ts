@@ -1,7 +1,7 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import type { Game, Platform } from '@shared/types'
+import type { Emulator, Game, Platform } from '@shared/types'
 import { buildArgs, checkTemplate, needsCore } from './args'
 import type { Library } from './database'
 import { UserError } from './errors'
@@ -11,7 +11,16 @@ const TICK_MS = 15_000
 /** En dessous de cette durée, une fermeture avec un code d'erreur est un échec de lancement. */
 const EARLY_EXIT_SECONDS = 10
 
-export interface LaunchPlan { exe: string; args: string[]; emulatorName: string }
+export interface LaunchPlan { exe: string; args: string[]; emulatorName: string; emulator: Emulator }
+
+/** Travail autour d'une partie : réglages avant le lancement, suivi pendant, remise en état après. */
+export interface LaunchHooks {
+  /** Renvoie des arguments à ajouter. */
+  prepare(game: Game, emulator: Emulator): Promise<string[]>
+  started(game: Game, emulator: Emulator | null, pid: number): void
+  ended(gameId: number): void
+}
+const NO_HOOKS: LaunchHooks = { prepare: async () => [], started: () => {}, ended: () => {} }
 
 /** Partie en cours, notée sur le disque pour être reconnue si RETRO HUB est fermé puis rouvert. */
 interface Ongoing { gameId: number; session: number; pid: number; exe: string; startedAt: number }
@@ -22,6 +31,20 @@ function isStill({ pid, exe }: Ongoing): Promise<boolean> {
   return new Promise((resolve) => {
     execFile('tasklist.exe', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 15_000 }, (error, out) =>
       resolve(!error && out.toLowerCase().includes(`"${basename(exe).toLowerCase()}","${pid}"`)))
+  })
+}
+const seen = new Map<string, { at: number; open: boolean }>()
+/** Vrai si ce programme est ouvert, par RETRO HUB ou non. Réponse gardée une seconde. */
+export function isProgramOpen(exe: string): Promise<boolean> {
+  const name = basename(exe).toLowerCase()
+  const known = seen.get(name)
+  if (known && Date.now() - known.at < 1000) return Promise.resolve(known.open)
+  return new Promise((resolve) => {
+    execFile('tasklist.exe', ['/FI', `IMAGENAME eq ${basename(exe)}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 15_000 }, (error, out) => {
+      const open = !error && out.toLowerCase().includes(`"${name}"`)
+      seen.set(name, { at: Date.now(), open })
+      resolve(open)
+    })
   })
 }
 const isAlive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM' } }
@@ -52,7 +75,8 @@ export class Launcher {
     /** Permet au Modding Studio de fournir la copie modifiée du jeu. */
     private readonly romFor: (game: Game) => Promise<string> = async (game) => game.path,
     /** Fichier où noter les parties en cours. */
-    private readonly journal: string | null = null
+    private readonly journal: string | null = null,
+    private readonly hooks: LaunchHooks = NO_HOOKS
   ) {}
 
   private note(ongoing: Ongoing[]): void {
@@ -73,6 +97,7 @@ export class Launcher {
     const ended = (o: Ongoing): void => {
       this.running.delete(o.gameId)
       this.note(this.ongoing.filter((other) => other.session !== o.session))
+      this.hooks.ended(o.gameId)
       this.onChanged()
       this.onFinished(o.gameId)
     }
@@ -80,6 +105,7 @@ export class Launcher {
       // Fermé pendant l'absence de RETRO HUB : l'heure de fin est inconnue, le temps déjà noté est gardé.
       if (!await isStill(o)) return ended(o)
       const finish = this.track(o)
+      this.hooks.started(this.library.game(o.gameId), this.library.emulators().find((e) => e.exePath === o.exe) ?? null, o.pid)
       const poll = setInterval(() => {
         if (!this.running.has(o.gameId)) return clearInterval(poll)
         if (isAlive(o.pid)) return
@@ -106,16 +132,20 @@ export class Launcher {
 
   runningIds(): number[] { return [...this.running.keys()] }
 
+  /** Émulateur choisi pour ce jeu, sinon celui de sa console ; null si aucun. */
+  emulatorFor(game: Game): Emulator | null {
+    const emulators = this.library.emulators()
+    return (game.emulatorId !== null ? emulators.find((e) => e.id === game.emulatorId)
+      : emulators.find((e) => e.platforms.some((p) => p.platformId === game.platformId && p.isDefault))) ?? null
+  }
+
   plan(gameId: number, rom?: string): LaunchPlan {
     const game = this.library.game(gameId)
     const platform = this.platforms.find((p) => p.id === game.platformId)
     if (!platform) throw new UserError('NO_PLATFORM', `Indiquez d’abord la console de « ${game.title} » dans les paramètres du jeu.`)
     if (!existsSync(game.path)) throw new UserError('GAME_MISSING', `Le fichier du jeu est introuvable : ${game.path}`)
 
-    const emulators = this.library.emulators()
-    const emulator = game.emulatorId !== null
-      ? emulators.find((e) => e.id === game.emulatorId)
-      : emulators.find((e) => e.platforms.some((p) => p.platformId === platform.id && p.isDefault))
+    const emulator = this.emulatorFor(game)
     if (!emulator) throw new UserError('NO_EMULATOR', `Aucun émulateur n’est configuré pour ${platform.name}.`)
     if (!existsSync(emulator.exePath)) throw new UserError('EMULATOR_MISSING', `${emulator.name} est introuvable : ${emulator.exePath}`)
 
@@ -126,7 +156,7 @@ export class Launcher {
     if (needsCore(template) && !(core && existsSync(core))) {
       throw new UserError('CORE_MISSING', `Choisissez le cœur ${emulator.name} à utiliser pour ${platform.name}.`)
     }
-    return { exe: emulator.exePath, args: buildArgs(template, { rom: rom ?? game.path, core, exe: emulator.exePath }), emulatorName: emulator.name }
+    return { exe: emulator.exePath, args: buildArgs(template, { rom: rom ?? game.path, core, exe: emulator.exePath }), emulatorName: emulator.name, emulator }
   }
 
   async play(gameId: number): Promise<void> {
@@ -141,8 +171,9 @@ export class Launcher {
     try {
       rom = await this.romFor(game)
       plan = this.plan(gameId, rom)
-      child = await start(plan.exe, plan.args)
+      child = await start(plan.exe, [...await this.hooks.prepare(game, plan.emulator), ...plan.args])
     } catch (error) {
+      this.hooks.ended(gameId)
       this.running.delete(gameId)
       throw error
     }
@@ -153,10 +184,12 @@ export class Launcher {
     const ongoing: Ongoing = { gameId, session: this.library.startSession(gameId, plan.emulatorName), pid: child.pid!, exe: plan.exe, startedAt: Date.now() }
     const finish = this.track(ongoing)
     this.note([...this.ongoing, ongoing])
+    this.hooks.started(game, plan.emulator, ongoing.pid)
     child.once('exit', (code) => {
       if (!this.running.has(gameId)) return
       const seconds = finish()
       this.note(this.ongoing.filter((other) => other !== ongoing))
+      this.hooks.ended(gameId)
       if (code !== 0 && seconds < EARLY_EXIT_SECONDS) {
         this.library.notify('error', `${plan.emulatorName} s’est fermé aussitôt`,
           `Code ${code ?? 'inconnu'}. Vérifiez les arguments, le BIOS éventuel et le format du jeu.`)

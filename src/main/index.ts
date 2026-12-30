@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
-import { API_METHODS } from '@shared/api'
+import { API_METHODS, MENU_METHODS } from '@shared/api'
 import { BUILTIN_PRESETS } from '@shared/emulator-presets'
 import { BUILTIN_PLATFORMS } from '@shared/platforms'
 import { BUILTIN_THEMES } from '@shared/themes'
@@ -12,7 +12,9 @@ import { CoverFinder } from './core/covers'
 import { Library } from './core/database'
 import { ARCHIVES, Detector } from './core/detect'
 import { UserError } from './core/errors'
-import { Launcher } from './core/launcher'
+import { isProgramOpen, Launcher } from './core/launcher'
+import { placeCompanion } from './core/companion'
+import { TuningManager } from './core/tuning'
 import { ModManager } from './core/mods'
 import { Unpacker } from './core/packed'
 import { PluginManager } from './core/plugins'
@@ -20,6 +22,7 @@ import { SaveManager } from './core/saves'
 import { Scanner } from './core/scanner'
 import { FolderWatcher } from './core/watcher'
 import { createHandlers } from './handlers'
+import { LiveGames } from './live'
 import { log, openLog } from './log'
 import { SandboxHost } from './plugin-host'
 
@@ -129,6 +132,12 @@ async function main(home: string): Promise<void> {
   const saves: SaveManager = new SaveManager(library, () => config.get(), gameExtensions, isRunning, (id) => mods.buildDirs(id))
   const plugins = new PluginManager(library, join(home, 'plugins'), new SandboxHost(join(here, '../preload/plugin.cjs')), platforms, changed, (path) => shell.trashItem(path))
   const unpacker = new Unpacker(library, platforms, () => config.get().gamesDir, detector.pickPacked, changed)
+  const tuning = new TuningManager(library, presets, () => config.get().launch,
+    { appdata: app.getPath('appData'), localappdata: process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local'), documents: app.getPath('documents') },
+    join(home, 'database', 'reglages-en-cours.json'), join(home, 'database', 'reglages-origine'), isProgramOpen)
+  const live = new LiveGames(library, tuning, () => config.get().launch,
+    placeCompanion(app.isPackaged ? join(process.resourcesPath, 'native', 'partie.exe') : join(app.getAppPath(), 'out', 'native', 'partie.exe'), join(app.getPath('userData'), 'outils')), devUrl, log)
+  if (!live.companionExe) log('Compagnon de partie introuvable : volume, pause et menu de partie indisponibles')
   const launcher: Launcher = new Launcher(library, platforms, changed, (gameId) => {
     plugins.emitGame('game-finished', gameId)
     if (config.get().minimizeOnLaunch && window?.isMinimized()) window.restore()
@@ -143,17 +152,27 @@ async function main(home: string): Promise<void> {
     // Une copie modifiée par un mod est déjà prête à l'emploi.
     const path = await mods.launchPath(game)
     return path === game.path ? unpacker.ready(game) : path
-  }, join(home, 'database', 'parties-en-cours.json'))
+  }, join(home, 'database', 'parties-en-cours.json'), {
+    prepare: (game, emulator) => tuning.prepare(game, emulator, live.companionExe !== null),
+    started: (game, emulator, pid) => live.started(game, emulator, pid),
+    ended: (gameId) => {
+      live.ended(gameId)
+      try { tuning.finish(gameId) } catch (error) {
+        log('Remise des réglages', error)
+        library.notify('error', 'Réglages de l’émulateur', `Vos réglages habituels n’ont pas pu être remis : ${(error as Error).message}. RETRO HUB réessaiera à son prochain démarrage.`)
+      }
+    }
+  })
   const handlers = createHandlers({
-    home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, unpacker, gameExtensions, saves, mods, plugins, platforms, presets, changed, themes,
+    home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, unpacker, gameExtensions, saves, mods, plugins, tuning, live, platforms, presets, changed, themes,
     window: () => window ?? BrowserWindow.getAllWindows()[0]!
   })
 
-  launcher.resume().catch(background('Reprise des parties en cours'))
+  launcher.resume().then(() => tuning.recover(launcher.runningIds())).catch(background('Reprise des parties en cours'))
 
   for (const method of API_METHODS) {
     ipcMain.handle(`rh:${method}`, async (event, ...args: unknown[]): Promise<Result<unknown>> => {
-      if (event.senderFrame !== window?.webContents.mainFrame) return { ok: false, code: 'FORBIDDEN', message: 'Appel refusé.' }
+      if (event.senderFrame !== window?.webContents.mainFrame && !(live.owns(event.senderFrame) && MENU_METHODS.has(method))) return { ok: false, code: 'FORBIDDEN', message: 'Appel refusé.' }
       try {
         return { ok: true, value: await (handlers[method] as (...a: unknown[]) => Promise<unknown>)(...args) }
       } catch (error) {
@@ -177,6 +196,8 @@ async function main(home: string): Promise<void> {
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
 
   window = createWindow()
+  // Le menu de partie, invisible, garderait sinon RETRO HUB ouvert.
+  window.on('closed', () => live.dispose())
   applyTheme()
   window.webContents.once('did-finish-load', () => {
     const { autoAdd, scanOnStart, searchPc } = config.get()

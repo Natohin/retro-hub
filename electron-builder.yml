@@ -1,7 +1,8 @@
 appId: app.retrohub.desktop
 productName: RETRO HUB
 directories: { output: release, buildResources: assets }
-files: [out/**, package.json, assets/icons/icon.png]
+files: [out/**, '!out/native', package.json, assets/icons/icon.png]
+extraResources: [{ from: out/native, to: native }]
 afterPack: scripts/after-pack.mjs
 electronDist: node_modules/electron/dist
 win: { icon: assets/icons/icon.png }

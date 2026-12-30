@@ -9,7 +9,8 @@ import type { RetroHubApi } from '@shared/api'
 import { publicCard, renderPage } from '@shared/page'
 import { cleanPrefs, isUsableShortcut } from '@shared/prefs'
 import { COLOR_LABELS, isColor } from '@shared/themes'
-import type { Game, ModRequirement, ThemeColors, Theme, EmulatorCandidate, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
+import { cleanLaunch, VOLUME } from '@shared/tuning'
+import type { Emulator, Game, ModRequirement, ThemeColors, Theme, EmulatorCandidate, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
 import { checkTemplate, needsCore } from './core/args'
 import { OFFICIAL_UPDATES, type Config } from './core/config'
 import type { CoverFinder } from './core/covers'
@@ -26,6 +27,8 @@ import { ProfileSharer, type SharedFile } from './core/share'
 import { start, type Launcher } from './core/launcher'
 import type { SaveManager } from './core/saves'
 import type { Scanner } from './core/scanner'
+import type { TuningManager } from './core/tuning'
+import type { LiveGames } from './live'
 import { log } from './log'
 
 export interface Services {
@@ -40,6 +43,8 @@ export interface Services {
   saves: SaveManager
   mods: ModManager
   plugins: PluginManager
+  tuning: TuningManager
+  live: LiveGames
   themes: () => Theme[]
   platforms: Platform[]
   presets: EmulatorPreset[]
@@ -61,7 +66,7 @@ export interface Background {
 }
 
 export function createHandlers(s: Services): RetroHubApi & Background {
-  const { library, config, scanner, launcher, platforms, presets, saves, mods, plugins } = s
+  const { library, config, scanner, launcher, platforms, presets, saves, mods, plugins, tuning, live } = s
   let update: { source: string; info: UpdateInfo; path: string | null } | null = null
 
   const pick = async (options: OpenDialogOptions): Promise<string[] | null> => {
@@ -195,6 +200,14 @@ export function createHandlers(s: Services): RetroHubApi & Background {
         { platformId: p.platformId, core: text(p.core, 'Cœur', 1000), isDefault: p.isDefault === true }])).values()]
     }
   }
+
+  const played = (id: unknown): [Game, Emulator] => {
+    const game = library.game(integer(id))
+    return [game, launcher.emulatorFor(game) ?? fail('Aucun émulateur n’est configuré pour ce jeu.')]
+  }
+  const gameView = (id: number) => tuning.gameView(...played(id), launcher.runningIds().includes(id))
+  const setting = (value: unknown): string | null => (value === null ? null : text(value, 'Valeur', 1000))
+  const profileName = (value: unknown): string => text(value, 'Nom du profil', 40) || fail('Donnez un nom au profil.')
 
   const profileInput = (name: unknown, color: unknown): [string, string] =>
     [text(name, 'Nom', 40) || fail('Donnez un nom au profil.'), isColor(color) ? color : fail('Couleur invalide.')]
@@ -442,11 +455,60 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       await start(exePath, [])
     },
 
+    async emulatorTuning(id) { return tuning.emulatorView(integer(id)) },
+    async setEmulatorTuning(id, option, value) { await tuning.setEmulator(integer(id), text(option, 'Réglage', 200), setting(value)); return tuning.emulatorView(id) },
+    async resetEmulatorTuning(id) { await tuning.resetEmulator(integer(id)); return tuning.emulatorView(id) },
+    async emulatorRaw(id) { return tuning.rawLines(integer(id)) },
+    async setEmulatorRaw(id, file, section, key, value) {
+      await tuning.setRaw(integer(id), text(file, 'Fichier', 40), text(section, 'Section', 200), text(key, 'Clé', 300), setting(value))
+      return tuning.rawLines(id)
+    },
+    async gameTuning(id) { return gameView(id) },
+    async setGameTuning(id, layer, option, value) { tuning.setGame(...played(id), layer === 'game' ? layer : integer(layer), text(option, 'Réglage', 200), setting(value)); return gameView(id) },
+    async resetGameTuning(id) { tuning.resetGame(...played(id)); return gameView(id) },
+    async selectGameProfile(id, profile) { tuning.selectProfile(...played(id), integer(profile)); return gameView(id) },
+    async createGameProfile(id, name, from) {
+      const [game, emulator] = played(id)
+      tuning.selectProfile(game, emulator, tuning.createProfile(game, emulator, profileName(name), from === null ? null : integer(from)))
+      return gameView(id)
+    },
+    async renameGameProfile(id, profile, name) { tuning.renameProfile(...played(id), integer(profile), profileName(name)); return gameView(id) },
+    async resetGameProfile(id, profile) { tuning.resetProfile(...played(id), integer(profile)); return gameView(id) },
+    async deleteGameProfile(id, profile) { tuning.deleteProfile(...played(id), integer(profile)); return gameView(id) },
+
+    async liveSession() { return live.session() },
+    async setLiveVolume(volume) { live.setVolume(Math.min(100, Math.max(0, integer(volume)))) },
+    async keepLiveVolume() {
+      const { gameId, volume } = live.keepVolume()
+      const [game, emulator] = played(gameId)
+      const { volume: current, activeId } = await gameView(gameId)
+      tuning.setGame(game, emulator, current.source === 'profile' ? activeId : 'game', VOLUME, String(volume))
+    },
+    async pauseGame(on) { await live.pause(on === true) },
+    async liveAction(id) { await live.action(text(id, 'Action', 40)) },
+    async quitGame(force) { await live.quit(force === true) },
+    async openMenu() { await live.show(false) },
+    async closeMenu() { await live.resume() },
+    async showTuning(id) {
+      library.game(integer(id))
+      live.leave()
+      const window = s.window()
+      if (window.isMinimized()) window.restore()
+      window.focus()
+      window.webContents.send('rh:tuning', id)
+    },
+
     async updateSettings(patch) {
       for (const key of ['autoBackup', 'scanOnStart', 'minimizeOnLaunch', 'checkUpdates', 'autoAdd', 'autoCovers', 'searchPc'] as const) {
         if (patch[key] !== undefined) config.update({ [key]: patch[key] === true })
       }
       if (patch.keepBackups !== undefined) config.update({ keepBackups: Math.min(100, Math.max(1, integer(patch.keepBackups))) })
+      if (patch.launch) {
+        const launch = cleanLaunch({ ...config.get().launch, ...patch.launch })
+        if (launch.menuKey && !isUsableShortcut(launch.menuKey)) fail('Utilisez Ctrl ou Alt avec une touche, ou une touche de fonction.')
+        config.update({ launch })
+        live.prefsChanged()
+      }
       s.changed()
       if (patch.autoCovers === true) void fillCovers()
     },

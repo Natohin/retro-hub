@@ -23,7 +23,7 @@ const freePort = () => new Promise((done) => { const s = createServer().listen(0
 const env = { ...process.env, RETROHUB_HOME: home }; delete env.ELECTRON_RUN_AS_NODE
 
 put(join(home, 'games', 'Longue Partie.nes'), nes())
-put(join(home, 'config', 'retrohub.json'), JSON.stringify({ autoAdd: true, autoCovers: false, searchPc: false, updateSource: home, checkUpdates: false }))
+put(join(home, 'config', 'retrohub.json'), JSON.stringify({ launch: { ask: false }, autoAdd: true, autoCovers: false, searchPc: false, updateSource: home, checkUpdates: false }))
 // S'arrête à la demande, ou seul au bout de 40 s pour ne rien laisser derrière lui.
 const script = put(join(folder, 'factice.cjs'), 'const fs = require("fs"); fs.writeFileSync(__dirname + "/pid.txt", String(process.pid)); setInterval(() => { if (fs.existsSync(__dirname + "/stop")) process.exit(0) }, 100); setTimeout(() => process.exit(0), 40000)')
 

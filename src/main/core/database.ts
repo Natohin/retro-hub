@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative } from 'node:path'
 import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlite'
 import { DEFAULT_PREFS, readPrefs } from '@shared/prefs'
+import type { GameProfile, PresetId, Values } from '@shared/tuning'
 import type { ProfileCard } from '@shared/card'
 import type { BackupKind, Category, Emulator, EmulatorInput, Game, GameEdit, Notification, Prefs, Profile, ScanFolder, Session, DatabaseStatus } from '@shared/types'
 import { UserError } from './errors'
@@ -121,6 +122,20 @@ const MIGRATIONS = [`
     id INTEGER PRIMARY KEY, profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     uid TEXT NOT NULL, card TEXT NOT NULL, UNIQUE (profile_id, uid)
   );
+`, `
+  CREATE TABLE emulator_tuning (emulator_id INTEGER PRIMARY KEY REFERENCES emulators(id) ON DELETE CASCADE, vals TEXT NOT NULL);
+  CREATE TABLE tuning_originals (
+    path TEXT NOT NULL COLLATE NOCASE, section TEXT NOT NULL, key TEXT NOT NULL, value TEXT, PRIMARY KEY (path, section, key)
+  ) WITHOUT ROWID;
+  CREATE TABLE tuning_profiles (
+    id INTEGER PRIMARY KEY, game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    emulator_id INTEGER NOT NULL REFERENCES emulators(id) ON DELETE CASCADE, name TEXT NOT NULL COLLATE NOCASE, preset TEXT NOT NULL, vals TEXT NOT NULL,
+    UNIQUE (game_id, emulator_id, name)
+  );
+  CREATE TABLE game_tuning (
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE, emulator_id INTEGER NOT NULL REFERENCES emulators(id) ON DELETE CASCADE,
+    vals TEXT NOT NULL, profile_id INTEGER REFERENCES tuning_profiles(id) ON DELETE SET NULL, PRIMARY KEY (game_id, emulator_id)
+  ) WITHOUT ROWID;
 `]
 
 export interface BackupRow {
@@ -344,6 +359,36 @@ export class Library {
   }
 
   // ─── Sessions de jeu ─────────────────────────────────────
+  // ─── Réglages des émulateurs et profils de jeu ─────────────
+  private static values(json: unknown): Values {
+    try { return Object.fromEntries(Object.entries(JSON.parse(String(json)) as object).filter(([, v]) => typeof v === 'string')) } catch { return {} }
+  }
+  emulatorValues(id: number): Values { return Library.values(this.all('SELECT vals FROM emulator_tuning WHERE emulator_id = ?', id)[0]?.vals ?? '{}') }
+  setEmulatorValues(id: number, values: Values): void { this.run('INSERT OR REPLACE INTO emulator_tuning VALUES (?, ?)', id, JSON.stringify(values)) }
+  /** Valeurs d'avant les changements faits depuis RETRO HUB ; null : la ligne n'existait pas. */
+  originals(path: string): { section: string; key: string; value: string | null }[] {
+    return this.all('SELECT section, key, value FROM tuning_originals WHERE path = ?', path).map((r) => ({ section: String(r.section), key: String(r.key), value: r.value as string | null }))
+  }
+  keepOriginalValue(path: string, section: string, key: string, value: string | null): void { this.run('INSERT OR IGNORE INTO tuning_originals VALUES (?, ?, ?, ?)', path, section, key, value) }
+  forgetOriginal(path: string, section: string, key: string): void { this.run('DELETE FROM tuning_originals WHERE path = ? AND section = ? AND key = ?', path, section, key) }
+
+  gameProfiles(gameId: number, emulatorId: number): GameProfile[] {
+    return this.all('SELECT * FROM tuning_profiles WHERE game_id = ? AND emulator_id = ? ORDER BY id', gameId, emulatorId)
+      .map((r) => ({ id: Number(r.id), name: String(r.name), preset: String(r.preset) as PresetId, values: Library.values(r.vals) }))
+  }
+  addGameProfile(gameId: number, emulatorId: number, name: string, preset: PresetId, values: Values): number {
+    return this.named(() => this.insert('INSERT INTO tuning_profiles (game_id, emulator_id, name, preset, vals) VALUES (?, ?, ?, ?, ?)', gameId, emulatorId, name, preset, JSON.stringify(values)))
+  }
+  updateGameProfile(id: number, name: string, values: Values): void { this.named(() => this.run('UPDATE tuning_profiles SET name = ?, vals = ? WHERE id = ?', name, JSON.stringify(values), id)) }
+  deleteGameProfile(id: number): void { this.run('DELETE FROM tuning_profiles WHERE id = ?', id) }
+  gameValues(gameId: number, emulatorId: number): { values: Values; profileId: number | null } {
+    const row = this.all('SELECT vals, profile_id FROM game_tuning WHERE game_id = ? AND emulator_id = ?', gameId, emulatorId)[0]
+    return { values: Library.values(row?.vals ?? '{}'), profileId: (row?.profile_id ?? null) as number | null }
+  }
+  setGameValues(gameId: number, emulatorId: number, values: Values, profileId: number | null): void {
+    this.run('INSERT OR REPLACE INTO game_tuning VALUES (?, ?, ?, ?)', gameId, emulatorId, JSON.stringify(values), profileId)
+  }
+
   startSession(gameId: number, emulatorName: string): number {
     return this.insert('INSERT INTO sessions (profile_id, game_id, emulator_name, started_at) VALUES (?, ?, ?, ?)', this.profileId, gameId, emulatorName, Date.now())
   }

@@ -14,6 +14,7 @@ const bridge: Bridge = {
   invoke: (method, args) => allowed.has(method) ? ipcRenderer.invoke(`rh:${method}`, ...args) : Promise.reject(new Error('Méthode inconnue')),
   onChanged: (listener) => listen<void>('rh:changed', listener),
   onScan: (listener) => listen<ScanProgress>('rh:scan', listener),
+  onTuning: (listener) => listen<number>('rh:tuning', listener),
   pathForFile: (file) => webUtils.getPathForFile(file)
 }
 contextBridge.exposeInMainWorld('retrohub', bridge)

@@ -26,6 +26,6 @@ export default defineConfig({
     root: 'src/renderer',
     resolve: { alias },
     plugins: [react(), strictCsp],
-    build: { rollupOptions: { input: resolve('src/renderer/index.html') } }
+    build: { rollupOptions: { input: { index: resolve('src/renderer/index.html'), overlay: resolve('src/renderer/overlay.html') } } }
   }
 })

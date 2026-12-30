@@ -35,7 +35,7 @@ Chaque console a un émulateur par défaut ; un jeu peut en utiliser un autre da
 
 ## 3. Jouer
 
-Cliquez sur une jaquette pour ouvrir le jeu, puis sur **Jouer**. Un double-clic le lance directement. Le temps de jeu correspond à la durée d'ouverture de l'émulateur. Vous pouvez fermer RETRO HUB pendant une partie : le jeu continue. Son temps est compté jusqu'au bout si vous rouvrez RETRO HUB avant de quitter le jeu ; sinon, il s'arrête à la fermeture de RETRO HUB.
+Cliquez sur une jaquette pour ouvrir le jeu, puis sur **Jouer**. Un double-clic le lance aussi. Un petit menu propose d'abord le volume, l'affichage et le profil (voir « Réglages et profils de jeu ») ; il se désactive dans **Paramètres**. Le temps de jeu correspond à la durée d'ouverture de l'émulateur. Vous pouvez fermer RETRO HUB pendant une partie : le jeu continue. Son temps est compté jusqu'au bout si vous rouvrez RETRO HUB avant de quitter le jeu ; sinon, il s'arrête à la fermeture de RETRO HUB.
 
 `Échap` ferme le jeu sélectionné. Les autres raccourcis se modifient dans **Paramètres > Raccourcis**.
 
@@ -104,6 +104,36 @@ RETRO HUB ne supprime jamais un fichier de jeu : **Retirer de la bibliothèque**
 - **Émulateurs** : un émulateur connu, extrait dans `emulators` ou dans un dossier surveillé (**Émulateurs > Dossiers surveillés**), est ajouté avec ses consoles. Il ne remplace jamais votre émulateur par défaut. Une archive `.zip` ou `.7z` doit d'abord être extraite. RetroArch demande encore de choisir ses cœurs.
 - **Jaquettes** : elles viennent de la base publique libretro-thumbnails, d'après le nom du jeu. Seuls la console et le nom de l'image sont transmis. Sans correspondance exacte, aucune image n'est mise : corrigez le titre puis cliquez sur **Chercher la jaquette**, ou choisissez une image. Une jaquette enlevée ne revient pas seule. Les jeux Switch et d'arcade ne sont pas couverts.
 - Ces deux automatismes se désactivent dans **Paramètres > Général > Automatismes**.
+
+## Réglages et profils de jeu
+
+**Émulateurs > Réglages** montre les vraies options de chaque émulateur, lues dans son propre fichier. Chaque changement est enregistré aussitôt. La fiche d'un jeu a son bouton **Profils**.
+
+Le réglage le plus précis l'emporte : tous les jeux, puis l'émulateur, puis le jeu, puis le profil choisi. Chaque jeu a quatre profils de départ (Mes réglages, Performance, Équilibré, Qualité), que vous pouvez modifier, renommer, dupliquer ou supprimer.
+
+Les réglages d'un jeu sont écrits dans le fichier de l'émulateur au lancement, puis vos valeurs d'origine y sont remises à la fin, même après une coupure de courant (au prochain démarrage de RETRO HUB). Un réglage que vous changez vous-même dans l'émulateur pendant la partie est conservé.
+
+**Pendant le jeu**, `Ctrl+Maj+M` ou Select + Start ouvre un menu : volume, plein écran, actions immédiates, pause, quitter. Les réglages sous **Au prochain lancement** demandent de relancer le jeu. Le volume changé ici est temporaire, sauf si vous choisissez de le garder. Ces raccourcis se changent dans les réglages de tous les jeux.
+
+Le volume agit sur l'émulateur seul, dans le mélangeur de Windows. Le volume général du PC ne change pas.
+
+| Émulateur | Réglages au lancement | Commandes immédiates, en plus du volume et de la pause |
+| --- | --- | --- |
+| Eden | Oui | Plein écran, filtre, précision graphique, mode téléviseur, limite de vitesse, performances |
+| Lime3DS | Oui | Plein écran, disposition, inversion des écrans, limite de vitesse, relief 3D, textures |
+| DeSmuME | Oui | Plein écran, disposition, inversion, moteur 3D, limite de vitesse, images par seconde |
+| melonDS | Oui | Plein écran, inversion des écrans, avance rapide |
+| mGBA | Oui | Plein écran, avance rapide |
+| Dolphin | Oui | Plein écran |
+| No$GBA, RetroArch et les autres | Non : à régler dans l'émulateur | Aucune |
+
+Limites connues :
+
+- Les manettes de mGBA, melonDS, DeSmuME et Dolphin se règlent dans l'émulateur : leurs numéros de boutons dépendent du modèle.
+- Une limite d'images par seconde n'est proposée que si l'émulateur en a une.
+- Si deux jeux tournent ensemble sur le même émulateur, seul le premier reçoit ses réglages ; une notification vous le dit.
+- La pause fige l'émulateur entier. Une partie en ligne peut alors se déconnecter.
+- Un émulateur lancé en administrateur ne reçoit pas les commandes immédiates : Windows l'interdit.
 
 ## Profil et amis
 

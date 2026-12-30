@@ -31,7 +31,7 @@ export async function run(prefix, prepare, scenario) {
   // Sans réglage propre au parcours : ni internet, ni ajout automatique, pour des résultats identiques à chaque fois.
   const config = join(home, 'config', 'retrohub.json')
   mkdirSync(join(home, 'config'), { recursive: true })
-  writeFileSync(config, JSON.stringify({ autoAdd: false, autoCovers: false, updateSource: join(home, 'aucune-source'), checkUpdates: false, ...(existsSync(config) && JSON.parse(readFileSync(config, 'utf8'))) }))
+  writeFileSync(config, JSON.stringify({ launch: { ask: false }, autoAdd: false, autoCovers: false, updateSource: join(home, 'aucune-source'), checkUpdates: false, ...(existsSync(config) && JSON.parse(readFileSync(config, 'utf8'))) }))
   const env = { ...process.env, RETROHUB_HOME: home }
   delete env.ELECTRON_RUN_AS_NODE
   const exe = process.env.RETROHUB_EXE

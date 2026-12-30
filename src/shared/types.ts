@@ -1,3 +1,4 @@
+import type { LaunchPrefs } from './tuning'
 export interface Platform {
   id: string
   name: string
@@ -156,9 +157,11 @@ export interface Settings {
   ignoredEmulators: string[]
   /** Profils partagés en ligne, par identifiant de profil. */
   shares: Record<string, ProfileShare>
+  /** Lancement des jeux et réglages communs à tous. */
+  launch: LaunchPrefs
 }
 export interface ProfileShare { slug: string; url: string; hash: string }
-export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>>
+export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>> & { launch?: Partial<LaunchPrefs> }
 
 /** Préférences propres à un profil. */
 export interface Prefs {

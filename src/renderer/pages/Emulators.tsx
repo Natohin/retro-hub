@@ -1,4 +1,4 @@
-import { Cpu, ExternalLink, FolderPlus, FolderSearch, FolderSync, ListChecks, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { Cpu, ExternalLink, FolderPlus, FolderSearch, FolderSync, ListChecks, Pencil, Plus, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import type { Emulator, EmulatorCandidate, EmulatorInput } from '@shared/types'
 import { useStore } from '../store'
@@ -14,7 +14,7 @@ function Consoles({ ids }: { ids: string[] }): ReactNode {
 }
 
 export function Emulators(): ReactNode {
-  const { data, call, toast, platformName } = useStore()
+  const { data, call, toast, platformName, openTuning } = useStore()
   const [editing, setEditing] = useState<{ id: number | null; initial: EmulatorInput } | null>(null)
   const [deleting, setDeleting] = useState<Emulator | null>(null)
   const [found, setFound] = useState<EmulatorCandidate[]>([])
@@ -49,6 +49,7 @@ export function Emulators(): ReactNode {
   return (
     <>
       <SectionBar icon={<Cpu size={18} />} title="Émulateurs">
+        <button className="button small" onClick={() => openTuning('global')}><SlidersHorizontal size={15} />Réglages de tous les jeux</button>
         <button className="button small" onClick={() => void detect(false)}><Search size={15} />Détecter dans RETRO HUB</button>
         <button className="button small" onClick={() => void detect(true)}><FolderSearch size={15} />Détecter ailleurs…</button>
         <button className="button small primary" onClick={() => void add()}><Plus size={15} />Ajouter un émulateur</button>
@@ -64,6 +65,7 @@ export function Emulators(): ReactNode {
           <div className="grow"><b>{e.name}</b><span className="mono">{e.exePath}</span>
             <span className={e.exeExists ? 'quiet' : 'warning'}>{e.exeExists ? e.platforms.map((p) => platformName(p.platformId)).join(', ') : 'Exécutable introuvable : modifiez son chemin.'}</span></div>
           <button className="button small" disabled={!e.exeExists} onClick={() => void call('openEmulator', e.id)}><ExternalLink size={15} />Ouvrir</button>
+          <button className="button small" disabled={!e.exeExists} onClick={() => openTuning('emulator', e.id)}><SlidersHorizontal size={15} />Réglages</button>
           <button className="button small" onClick={() => setEditing({ id: e.id, initial: { name: e.name, exePath: e.exePath, args: e.args, platforms: e.platforms, savesDirs: e.savesDirs } })}><Pencil size={15} />Modifier</button>
           <button className="icon-button" aria-label={`Supprimer ${e.name}`} title="Supprimer" onClick={() => setDeleting(e)}><Trash2 size={16} /></button>
         </li>

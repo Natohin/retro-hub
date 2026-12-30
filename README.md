@@ -1,6 +1,6 @@
 # RETRO HUB
 
-Bibliothèque de jeux rétro pour Windows : vos jeux, classés par console, lancés avec vos propres émulateurs, avec copies de sécurité de vos sauvegardes, Modding Studio et plugins isolés. RETRO HUB ne fournit ni jeu, ni BIOS, ni émulateur, et n'en télécharge pas.
+Bibliothèque de jeux rétro pour Windows : vos jeux, classés par console, lancés avec vos propres émulateurs, avec copies de sécurité de vos sauvegardes, réglages et profils par émulateur et par jeu, menu en jeu, Modding Studio et plugins isolés. RETRO HUB ne fournit ni jeu, ni BIOS, ni émulateur, et n'en télécharge pas.
 
 ## Installer
 
@@ -10,7 +10,7 @@ Téléchargez `RETRO-HUB-Setup-….exe` dans la [dernière version](https://gith
 
 Utilisez le raccourci **RETRO HUB** du Bureau, ou double-cliquez sur `RETRO HUB.exe` dans ce dossier. `Lancer RETRO HUB.cmd` ouvre la dernière version compilée dans `release`.
 
-Pour un autre PC : `release\RETRO-HUB-Setup-4.8.0.exe`. Windows signale un éditeur inconnu, car l'installateur n'est pas signé. Désinstaller retire seulement les fichiers du programme : jeux, sauvegardes, base et réglages restent.
+Pour un autre PC : `release\RETRO-HUB-Setup-4.9.0.exe`. Windows signale un éditeur inconnu, car l'installateur n'est pas signé. Désinstaller retire seulement les fichiers du programme : jeux, sauvegardes, base et réglages restent.
 
 | Besoin | Commande |
 | --- | --- |

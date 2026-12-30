@@ -30,7 +30,7 @@ function Option({ title, hint, children }: { title: string; hint?: string; child
 }
 
 function General(): ReactNode {
-  const { data, call, toast, reportScan, scan } = useStore()
+  const { data, call, toast, reportScan, scan, openTuning } = useStore()
   const [searching, setSearching] = useState(false)
   const { settings } = data
   const relocated = (count: number | null | undefined): void => {
@@ -78,7 +78,7 @@ function General(): ReactNode {
         <Option title="Chercher les jaquettes sur internet" hint="Base publique libretro-thumbnails. Seuls la console et le nom de l’image demandée lui sont envoyés."><input type="checkbox" checked={settings.autoCovers} onChange={(e) => void call('updateSettings', { autoCovers: e.target.checked })} /></Option>
       </section>
       <section className="shelf">
-        <SectionBar icon={<Play size={18} />} title="Jeu et sauvegardes" />
+        <SectionBar icon={<Play size={18} />} title="Jeu et sauvegardes"><button className="button small" onClick={() => openTuning('global')}>Volume, affichage et menus de jeu</button></SectionBar>
         <Option title="Copier les sauvegardes après chaque partie" hint="Seulement si elles ont changé, jusqu’à 256 Mo par jeu."><input type="checkbox" checked={settings.autoBackup} onChange={(e) => void call('updateSettings', { autoBackup: e.target.checked })} /></Option>
         <Option title="Copies automatiques gardées par jeu" hint="Les plus anciennes sont supprimées. Vos copies manuelles sont toujours gardées.">
           <select value={settings.keepBackups} onChange={(e) => void call('updateSettings', { keepBackups: Number(e.target.value) })}>{[...new Set([3, 5, 10, 20, 50, settings.keepBackups])].sort((x, y) => x - y).map((n) => <option key={n}>{n}</option>)}</select></Option>

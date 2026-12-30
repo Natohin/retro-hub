@@ -1,0 +1,4 @@
+Réglages de vos émulateurs directement dans RETRO HUB, avec des profils pour chaque jeu (Performance, Équilibré, Qualité ou les vôtres).
+Un petit menu avant chaque jeu : volume, plein écran, profil. Il se désactive dans Paramètres.
+Un menu pendant le jeu (Ctrl+Maj+M, ou Select + Start) : volume du jeu, plein écran, actions rapides, pause, quitter.
+Vos réglages d'origine sont remis à la fin de chaque partie.

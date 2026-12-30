@@ -5,7 +5,8 @@ import type { Game, Platform, Prefs, Profile, Result, ScanProgress, ScanResult, 
 
 declare global { interface Window { retrohub: Bridge } }
 
-export type Page = 'profile' | 'home' | 'library' | 'consoles' | 'favorites' | 'recent' | 'saves' | 'stats' | 'emulators' | 'modding' | 'plugins' | 'settings'
+export type Page = 'profile' | 'home' | 'library' | 'consoles' | 'favorites' | 'recent' | 'saves' | 'stats' | 'emulators' | 'modding' | 'plugins' | 'settings' | 'tuning'
+export interface TuningView { tab: 'global' | 'emulator' | 'game'; id: number | null }
 export type SettingsTab = 'general' | 'look' | 'profiles' | 'keys' | 'care'
 export interface Toast { id: number; kind: 'info' | 'error'; text: string; action?: { label: string; run: () => void } }
 
@@ -42,7 +43,12 @@ interface Store {
   platform: (id: string | null) => Platform | null
   platformName: (id: string | null) => string
   hasEmulator: (game: Game) => boolean
+  /** Montre d'abord le menu de lancement, sauf si l'utilisateur l'a désactivé. */
   play: (game: Game) => void
+  launching: Game | null
+  launch: (id: number | null) => void
+  tuning: TuningView
+  openTuning: (tab: TuningView['tab'], id?: number) => void
   call: Call
   toasts: Toast[]
   toast: (toast: Omit<Toast, 'id'>) => void
@@ -66,6 +72,8 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
   const [friendId, setFriendId] = useState<number | null>(null)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general')
   const [preview, setPreview] = useState<ThemeColors | null>(null)
+  const [launchingId, launch] = useState<number | null>(null)
+  const [tuning, setTuning] = useState<TuningView>({ tab: 'global', id: null })
   const [toasts, setToasts] = useState<Toast[]>([])
   const nextToast = useRef(1)
 
@@ -81,6 +89,8 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
     setFriendId(null)
     setFilterState({ ...NO_FILTERS, ...patch })
   }, [])
+
+  const openTuning = useCallback((tab: TuningView['tab'], id?: number) => { setPage('tuning'); setTuning({ tab, id: id ?? null }) }, [])
 
   const viewFriend = useCallback((id: number | null) => { setPage('profile'); setFriendId(id) }, [])
 
@@ -101,10 +111,10 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
       if (turn !== current) return
       if (result.ok) { setData(result.value); setScan(result.value.scan) } else setFailure(result.message)
     }
-    const stop = [window.retrohub.onChanged(() => void refresh()), window.retrohub.onScan(setScan)]
+    const stop = [window.retrohub.onChanged(() => void refresh()), window.retrohub.onScan(setScan), window.retrohub.onTuning((id) => openTuning('game', id))]
     void refresh()
     return () => stop.forEach((off) => off())
-  }, [])
+  }, [openTuning])
 
   const store = useMemo<Store | null>(() => {
     if (!data || !scan) return null
@@ -112,7 +122,9 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
     const ready = new Set(data.emulators.filter((e) => e.exeExists).flatMap((e) => e.platforms.map((p) => p.platformId)))
     const platform = (id: string | null): Platform | null => (id ? platforms.get(id) ?? null : null)
     const profile = data.profiles.find((p) => p.id === data.settings.activeProfile) ?? data.profiles[0]!
+    const hasEmulator = (game: Game): boolean => game.emulatorId !== null || (game.platformId !== null && ready.has(game.platformId))
     return {
+      launching: data.games.find((g) => g.id === launchingId) ?? null, launch, tuning, openTuning,
       profile, prefs: profile.prefs, openSaves, friendId, viewFriend, settingsTab, setSettingsTab, preview, setPreview,
       savesOf: data.games.find((g) => g.id === savesId) ?? null,
       data, scan, page, go, filters, sort, setSort, select, edit, platform, call, toasts, toast, dismiss,
@@ -120,8 +132,12 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
       selected: data.games.find((g) => g.id === selectedId) ?? null,
       editing: data.games.find((g) => g.id === editingId) ?? null,
       platformName: (id) => platform(id)?.name ?? 'À classer',
-      hasEmulator: (game) => game.emulatorId !== null || (game.platformId !== null && ready.has(game.platformId)),
-      play: (game) => { select(game.id); void call('play', game.id) },
+      hasEmulator,
+      play: (game) => {
+        select(game.id)
+        if (data.settings.launch.ask && hasEmulator(game) && !data.runningGameIds.includes(game.id)) launch(game.id)
+        else void call('play', game.id)
+      },
       reportScan: (result) => {
         if (!result) return
         const parts = [`${result.added} jeu(x) ajouté(s)`]
@@ -132,7 +148,7 @@ export function StoreProvider({ children }: { children: ReactNode }): ReactNode 
         toast({ kind: result.errors.length ? 'error' : 'info', text: (result.cancelled ? 'Scan interrompu : ' : '') + parts.join(', ') + '.' })
       }
     }
-  }, [data, scan, page, go, filters, sort, selectedId, editingId, savesId, friendId, viewFriend, settingsTab, preview, call, toasts, toast, dismiss])
+  }, [data, scan, page, go, filters, sort, selectedId, editingId, savesId, friendId, viewFriend, settingsTab, preview, launchingId, tuning, openTuning, call, toasts, toast, dismiss])
 
   if (failure) return <p className="boot">RETRO HUB n’a pas pu charger la bibliothèque : {failure}</p>
   if (!store) return <p className="boot">Chargement…</p>

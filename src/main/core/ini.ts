@@ -1,0 +1,91 @@
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import type { TuningDriver } from '@shared/tuning-drivers'
+
+const SIGN = { compact: '=', spaced: ' = ', nocash: ' == ' } as const
+
+/**
+ * Fichier de réglages d'un émulateur. Tout ce qui n'est pas changé reste identique, octet par octet :
+ * il est lu en latin1, qui conserve chaque octet, quel que soit le vrai codage.
+ */
+export class IniFile {
+  private readonly lines: string[]
+  private readonly eol: string
+
+  constructor(readonly path: string, private readonly style: TuningDriver['style']) {
+    const text = readFileSync(path, 'latin1')
+    this.eol = text.includes('\r\n') ? '\r\n' : '\n'
+    this.lines = text.split(/\r?\n/)
+  }
+
+  private parse(line: string): { key: string; value: string; start: number } | null {
+    if (/^\s*[;#]/.test(line)) return null
+    const sign = this.style === 'nocash' ? '==' : '='
+    const at = line.indexOf(sign)
+    if (at < 1) return null
+    const rest = line.slice(at + sign.length)
+    const start = at + sign.length + (rest.length - rest.trimStart().length)
+    return { key: line.slice(0, at).trim(), value: line.slice(start).trimEnd(), start }
+  }
+
+  /** Lignes d'une section : du titre au titre suivant. La section '' est le début du fichier. */
+  private range(section: string): [number, number] | null {
+    let from = section === '' ? 0 : -1
+    for (let i = 0; i < this.lines.length; i++) {
+      const title = /^\s*\[(.+)\]\s*$/.exec(this.lines[i]!)?.[1]
+      if (title === undefined) continue
+      if (from >= 0) return [from, i]
+      if (title === section) from = i + 1
+    }
+    return from >= 0 ? [from, this.lines.length] : null
+  }
+
+  private find(section: string, key: string): { index: number; value: string; start: number } | null {
+    const range = this.range(section)
+    for (let i = range?.[0] ?? 0; range && i < range[1]; i++) {
+      const line = this.parse(this.lines[i]!)
+      if (line?.key === key) return { index: i, value: line.value, start: line.start }
+    }
+    return null
+  }
+
+  get(section: string, key: string): string | null { return this.find(section, key)?.value ?? null }
+
+  /** null retire la ligne. */
+  set(section: string, key: string, value: string | null): void {
+    const found = this.find(section, key)
+    if (found) {
+      if (value === null) this.lines.splice(found.index, 1)
+      else this.lines[found.index] = this.lines[found.index]!.slice(0, found.start) + value
+      return
+    }
+    if (value === null) return
+    let range = this.range(section)
+    if (!range) {
+      while (this.lines.length && this.lines.at(-1) === '') this.lines.pop()
+      this.lines.push(`[${section}]`, '')
+      range = [this.lines.length - 1, this.lines.length - 1]
+    }
+    let at = range[1]
+    while (at > range[0] && this.lines[at - 1]!.trim() === '') at--
+    this.lines.splice(at, 0, `${key}${SIGN[this.style]}${value}`)
+  }
+
+  entries(): { section: string; key: string; value: string }[] {
+    let section = ''
+    return this.lines.flatMap((text) => {
+      const title = /^\s*\[(.+)\]\s*$/.exec(text)?.[1]
+      if (title !== undefined) { section = title; return [] }
+      const line = this.parse(text)
+      return line ? [{ section, key: line.key, value: line.value }] : []
+    })
+  }
+
+  save(): void {
+    const temporary = `${this.path}.retrohub`
+    writeFileSync(temporary, this.lines.join(this.eol), 'latin1')
+    renameSync(temporary, this.path)
+  }
+}
+
+/** Garde une copie du fichier tel qu'il était avant le premier changement fait par RETRO HUB. */
+export function keepOriginal(path: string, copy: string): void { if (!existsSync(copy)) copyFileSync(path, copy) }

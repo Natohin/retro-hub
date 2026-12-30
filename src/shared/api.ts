@@ -1,4 +1,5 @@
 import type { Friend, ProfileCard, ProfileEdit } from './card'
+import type { EmulatorTuning, GameTuning, LiveSession, RawLine } from './tuning'
 import type { PluginDraft, PluginList } from './plugins'
 import type {
   DatabaseStatus, UpdateInfo, Check, ModCheck, ModDraft, ModdingState, ModEdit, RomInfo, EmulatorCandidate, EmulatorInput, GameEdit, GameSaves, Prefs, RestoreStep, SaveOverview, ScanProgress, ScanResult, Session, SettingsPatch, Snapshot, ThemeColors
@@ -39,6 +40,36 @@ export interface RetroHubApi {
   deleteEmulator(id: number): Promise<void>
   testEmulator(input: EmulatorInput): Promise<Check[]>
   openEmulator(id: number): Promise<void>
+
+  emulatorTuning(id: number): Promise<EmulatorTuning>
+  /** null rend la valeur d'avant le premier changement fait ici. */
+  setEmulatorTuning(id: number, option: string, value: string | null): Promise<EmulatorTuning>
+  resetEmulatorTuning(id: number): Promise<EmulatorTuning>
+  /** Toutes les lignes du fichier de réglages, sauf les identifiants personnels. */
+  emulatorRaw(id: number): Promise<RawLine[]>
+  setEmulatorRaw(id: number, file: string, section: string, key: string, value: string | null): Promise<RawLine[]>
+  gameTuning(gameId: number): Promise<GameTuning>
+  /** « layer » : 'game' pour tous les profils du jeu, ou le numéro d'un profil. */
+  setGameTuning(gameId: number, layer: 'game' | number, option: string, value: string | null): Promise<GameTuning>
+  resetGameTuning(gameId: number): Promise<GameTuning>
+  selectGameProfile(gameId: number, id: number): Promise<GameTuning>
+  createGameProfile(gameId: number, name: string, from: number | null): Promise<GameTuning>
+  renameGameProfile(gameId: number, id: number, name: string): Promise<GameTuning>
+  resetGameProfile(gameId: number, id: number): Promise<GameTuning>
+  deleteGameProfile(gameId: number, id: number): Promise<GameTuning>
+
+  /** Partie en cours, pour le menu affiché par-dessus le jeu. */
+  liveSession(): Promise<LiveSession | null>
+  /** Temporaire : le volume enregistré du jeu ne change pas. */
+  setLiveVolume(volume: number): Promise<void>
+  keepLiveVolume(): Promise<void>
+  pauseGame(on: boolean): Promise<void>
+  liveAction(id: string): Promise<void>
+  quitGame(force: boolean): Promise<void>
+  openMenu(): Promise<void>
+  closeMenu(): Promise<void>
+  /** Montre les réglages d'un jeu dans la fenêtre principale. */
+  showTuning(gameId: number): Promise<void>
   updateSettings(patch: SettingsPatch): Promise<void>
 
   createProfile(name: string, color: string): Promise<number>
@@ -137,6 +168,9 @@ const methods: Record<ApiMethod, true> = {
   scanAll: true, searchPc: true, cancelScan: true, updateGame: true, setFavorite: true, removeGame: true, clearIgnored: true,
   chooseCover: true, clearCover: true, findCovers: true, addEmulatorFolder: true, removeEmulatorFolder: true, revealGame: true, play: true, pickEmulator: true, detectEmulators: true,
   pickCore: true, saveEmulator: true, deleteEmulator: true, testEmulator: true, openEmulator: true,
+  emulatorTuning: true, setEmulatorTuning: true, resetEmulatorTuning: true, emulatorRaw: true, setEmulatorRaw: true, gameTuning: true, setGameTuning: true, resetGameTuning: true,
+  selectGameProfile: true, createGameProfile: true, renameGameProfile: true, resetGameProfile: true, deleteGameProfile: true,
+  liveSession: true, setLiveVolume: true, keepLiveVolume: true, pauseGame: true, liveAction: true, quitGame: true, openMenu: true, closeMenu: true, showTuning: true,
   updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, shareProfile: true, stopSharing: true, copyShareLink: true, openShareLink: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,
   chooseBackground: true, clearBackground: true, saveTheme: true, deleteTheme: true, createCategory: true, renameCategory: true,
   deleteCategory: true, setGameCategories: true, sessions: true, saveOverview: true, gameSaves: true, linkSave: true, unlinkSave: true,
@@ -147,10 +181,16 @@ const methods: Record<ApiMethod, true> = {
   databaseStatus: true, optimizeDatabase: true, exportDatabase: true, setUpdateSource: true, pickUpdateFolder: true, checkUpdate: true, downloadUpdate: true, installUpdate: true, chooseDirectory: true, openDirectory: true, markNotificationsRead: true, clearNotifications: true
 }
 export const API_METHODS = Object.keys(methods) as ApiMethod[]
+/** Seules demandes acceptées du menu affiché pendant une partie. */
+export const MENU_METHODS: ReadonlySet<ApiMethod> = new Set<ApiMethod>([
+  'snapshot', 'liveSession', 'setLiveVolume', 'keepLiveVolume', 'pauseGame', 'liveAction', 'quitGame', 'closeMenu', 'showTuning', 'gameTuning', 'setGameTuning', 'selectGameProfile'
+])
 
 export interface Bridge {
   invoke(method: ApiMethod, args: unknown[]): Promise<unknown>
   onChanged(listener: () => void): () => void
   onScan(listener: (progress: ScanProgress) => void): () => void
+  /** Le menu de partie demande les réglages d'un jeu. */
+  onTuning(listener: (gameId: number) => void): () => void
   pathForFile(file: File): string
 }

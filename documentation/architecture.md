@@ -8,6 +8,8 @@
 | `src/main/core` | Logique sans Electron, donc testable : base, détection, scan, lancement, configuration |
 | `src/main/handlers.ts` | Validation des demandes de l'interface et boîtes de dialogue |
 | `src/main/index.ts` | Démarrage, fenêtre, sécurité |
+| `src/main/live.ts`, `src/renderer/overlay.tsx` | Partie en cours et menu affiché par-dessus le jeu |
+| `src/native/partie.cs` | Programme compagnon : volume par application, pause, touches, manette. Compilé par `scripts/native.mjs` avec le compilateur C# de Windows |
 | `src/main/plugin-host.ts` | Exécution isolée des plugins |
 | `src/preload` | Ponts vers l'interface (`index.ts`) et vers les plugins (`plugin.ts`) |
 | `src/renderer` | Interface |
@@ -17,6 +19,14 @@ L'interface est isolée (sandbox, aucune API Node, navigation bloquée). Les ém
 Pour modifier la base, ajoutez une entrée à la fin de `MIGRATIONS` dans `database.ts`. Une copie de la base est faite avant chaque mise à niveau.
 
 `saves.ts` gère les copies : chaque fichier est comparé par empreinte SHA-256, l'empreinte de l'ensemble est gardée en base, et rien n'est restauré si l'une d'elles ne correspond plus.
+
+## Réglages des émulateurs
+
+`src/shared/tuning-drivers.ts` décrit chaque émulateur : ses fichiers, ses options, ses préréglages et ses raccourcis. Une option n'y entre que si son nom et ses valeurs ont été vérifiés dans le code source de l'émulateur. Pour en ajouter une, ou un émulateur, complétez ce catalogue.
+
+`tuning.ts` calcule les valeurs (global, émulateur, jeu, profil), modifie seulement les lignes concernées au lancement, puis rend les anciennes. Le journal `database/reglages-en-cours.json` permet de le faire après une coupure. Une ligne changée entre-temps par l'utilisateur est laissée telle quelle ; celles qu'une action du menu a pu changer (`touches`) sont toujours rendues.
+
+DeSmuME lit `%LOCALAPPDATA%\DeSmuME` au lieu de son dossier quand il tourne depuis un dossier temporaire : ne l'essayez pas depuis `%TEMP%`.
 
 ## Modding
 

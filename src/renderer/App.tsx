@@ -2,6 +2,7 @@ import { ChartColumn, Save, Blocks, ChevronsLeft, ChevronsRight, Cpu, Gamepad2, 
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import { GameEditor } from './components/GameEditor'
 import { GameSavesDialog } from './components/GameSavesDialog'
+import { LaunchMenu } from './components/LaunchMenu'
 import { GamePanel } from './components/GamePanel'
 import { TopBar } from './components/TopBar'
 import { Consoles } from './pages/Consoles'
@@ -12,6 +13,7 @@ import { Modding } from './pages/Modding'
 import { Saves } from './pages/Saves'
 import { Stats } from './pages/Stats'
 import { Profile } from './pages/Profile'
+import { Tuning } from './pages/Tuning'
 import { Settings } from './pages/Settings'
 import { CARD_EXTENSION } from '@shared/card'
 import { Plugins } from './pages/Plugins'
@@ -31,7 +33,7 @@ function Rail(): ReactNode {
       <div className="logo" aria-hidden="true"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="19" fill="#5b3fc0" /><path d="M20 1a19 19 0 0 1 0 38z" fill="#7a5be6" />
         <path d="M10 17h4v-4h5v4h4v5h-4v4h-5v-4h-4z" fill="#fff" /><circle cx="29" cy="17" r="2.6" fill="#ffd166" /><circle cx="27" cy="24" r="2.6" fill="#fff" /></svg></div>
       <button className="icon-button" onClick={() => setSlim(!slim)} aria-label={slim ? 'Afficher les noms' : 'Réduire la barre'}>{slim ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}</button>
-      {NAV.map(([id, label, Icon]) => <button key={id} className="rail-item" aria-current={page === id ? 'page' : undefined} title={label} aria-label={label} onClick={() => go(id)}><Icon size={20} /><span>{label}</span></button>)}
+      {NAV.map(([id, label, Icon]) => <button key={id} className="rail-item" aria-current={page === id || (page === 'tuning' && id === 'emulators') ? 'page' : undefined} title={label} aria-label={label} onClick={() => go(id)}><Icon size={20} /><span>{label}</span></button>)}
     </nav>
   )
 }
@@ -40,7 +42,7 @@ function Rail(): ReactNode {
 const GAME_PAGES: Page[] = ['home', 'library', 'favorites', 'recent']
 
 export function App(): ReactNode {
-  const { data, profile, prefs, preview, savesOf, edit, play, go, scan, page, selected: chosen, select, editing, toasts, toast, dismiss, viewFriend, settingsTab, setSettingsTab, call, reportScan } = useStore()
+  const { data, profile, prefs, preview, savesOf, launching, edit, play, go, scan, page, selected: chosen, select, editing, toasts, toast, dismiss, viewFriend, settingsTab, setSettingsTab, call, reportScan } = useStore()
   const selected = GAME_PAGES.includes(page) ? chosen : null
   const [dropping, setDropping] = useState(false)
   const [later, setLater] = useState(false)
@@ -114,9 +116,11 @@ export function App(): ReactNode {
           {page === 'emulators' && <Emulators />}
           {page === 'modding' && <Modding />}
           {page === 'plugins' && <Plugins />}
+          {page === 'tuning' && <Tuning />}
           {page === 'settings' && <Settings />}
         </div>
       </main>
+      {launching && <LaunchMenu key={launching.id} game={launching} />}
       {editing && <GameEditor key={editing.id} game={editing} />}
       {savesOf && <GameSavesDialog key={savesOf.id} game={savesOf} />}
       {dropping && <div className="dropzone">Déposez vos jeux ou la carte d’un ami</div>}
