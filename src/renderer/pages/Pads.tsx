@@ -65,7 +65,7 @@ function PadPage({ pad, view, reload }: { pad: Shown; view: PadsView; reload: ()
     <>
       <section className="shelf">
         <SectionBar icon={<Vibrate size={18} />} title="Essai en direct">
-          {info ? <button className="button small" onClick={() => void call('rumblePad', info.id)}><Vibrate size={15} />Faire vibrer</button>
+          {info ? <button className="button small" disabled={!view.prefs.rumble} title={view.prefs.rumble ? undefined : 'La vibration est coupée dans les préférences, plus bas.'} onClick={() => void call('rumblePad', info.id)}><Vibrate size={15} />Faire vibrer</button>
             : <button className="button small" onClick={() => void call('forgetPad', pad.key).then(reload)}><Trash2 size={15} />Oublier cette manette</button>}
         </SectionBar>
         {info ? <div className="pad-test">{info.known ? <PadPicture pad={info} family={pad.family} /> : <RawPicture pad={info} />}
@@ -206,10 +206,11 @@ function Preferences({ view, shown }: { view: PadsView; shown: Shown[] }): React
   const { call } = useStore()
   const { prefs } = view
   const set = (patch: Partial<PadPrefs>): void => void call('updateSettings', { pads: patch })
-  const toggle = (key: 'pauseOnLoss' | 'pointerSync' | 'hideCursor', title: string, hint: string): ReactNode => <label className="option"><span><b>{title}</b><span className="quiet">{hint}</span></span><input type="checkbox" className="toggle" role="switch" checked={prefs[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
+  const toggle = (key: 'rumble' | 'pauseOnLoss' | 'pointerSync' | 'hideCursor', title: string, hint: string): ReactNode => <label className="option"><span><b>{title}</b><span className="quiet">{hint}</span></span><input type="checkbox" className="toggle" role="switch" checked={prefs[key]} onChange={(e) => set({ [key]: e.target.checked })} /></label>
   return <section className="shelf"><SectionBar icon={<SlidersHorizontal size={18} />} title="Préférences" />
     <label className="option"><span><b>Manette à employer</b><span className="quiet">Quand plusieurs manettes sont branchées. RETRO HUB règle le joueur 1.</span></span>
       <select value={prefs.preferred} onChange={(e) => set({ preferred: e.target.value })}><option value="">La première trouvée</option>{[...new Map(shown.map((p) => [p.key, p.name])).entries()].map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
+    {toggle('rumble', 'Vibration des manettes', 'Dans Dolphin, Eden, PCSX2 et DuckStation, au prochain lancement. Les autres émulateurs n’ont pas ce réglage : ils ne vibrent que dans de rares jeux.')}
     {toggle('pauseOnLoss', 'Mettre le jeu en pause si la manette se débranche', 'Il reprend quand elle revient.')}
     {toggle('pointerSync', 'Aligner le curseur de la Wii sur la souris', 'Dans Dolphin, quand la Wiimote est jouée à la souris.')}
     {toggle('hideCursor', 'Cacher la flèche de Windows dans Dolphin', 'Il ne reste que le curseur du jeu.')}

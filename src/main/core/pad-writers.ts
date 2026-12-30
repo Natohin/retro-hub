@@ -5,7 +5,7 @@ import type { PointerAim } from '@shared/pointer'
  * Traduit une correspondance de manette dans la langue de chaque émulateur.
  * Rien n'est commun d'un émulateur à l'autre : nom de la manette, numéros de boutons, signe des axes et zones mortes changent tous.
  */
-export interface PadLine { file: string; section: string; key: string; value: string }
+export interface PadLine { file: string; section: string; key: string; value: string; /** Passe même avant un réglage choisi pour ce jeu. */ wins?: boolean }
 export interface PadContext {
   pad: PadInfo
   /** Toutes les manettes, vues comme les voit cet émulateur, dans le même ordre. */
@@ -399,3 +399,18 @@ const ppsspp: PadWriter = {
 
 export const PAD_WRITERS: Record<string, PadWriter> = { dolphin, lime3ds, eden, melonds, mgba, desmume, nogba, pcsx2, duckstation, ppsspp }
 export const writePad = (targetId: string, data: PadData, ctx: PadContext): PadLine[] => { const target = targetById(targetId)!; return PAD_WRITERS[target.driver]!.lines(target, data, ctx) }
+
+// ─── Vibration ─────────────────────────────────────────────
+/** Où chaque émulateur range ses moteurs, pour tous les joueurs. Les absents n'ont pas de réglage de vibration. */
+const MOTORS: Record<string, { file: string; section: string; key: string; off: string }[]> = {
+  dolphin: [1, 2, 3, 4].flatMap((n) => [{ file: 'pad', section: `GCPad${n}`, key: 'Rumble/Motor', off: '' }, { file: 'wiimote', section: `Wiimote${n}`, key: 'Rumble/Motor', off: '' }]),
+  eden: [{ file: 'main', section: 'Controls', key: 'vibration_enabled', off: 'false' }]
+}
+MOTORS.pcsx2 = MOTORS.duckstation = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((n) => ['LargeMotor', 'SmallMotor'].map((key) => ({ file: 'main', section: `Pad${n}`, key, off: '' })))
+
+/** Coupe la vibration : les moteurs prévus par le profil, et ceux déjà réglés dans l'émulateur. */
+export function silence(driver: string | null, lines: PadLine[], get: PadContext['get']): PadLine[] {
+  const motors = MOTORS[driver ?? ''] ?? []
+  const kept = lines.filter((l) => !motors.some((m) => m.file === l.file && m.section === l.section && m.key === l.key))
+  return [...kept, ...motors.filter((m) => m.off || get(m.file, m.section, m.key)).map(({ off, ...at }) => ({ ...at, value: off, wins: true }))]
+}

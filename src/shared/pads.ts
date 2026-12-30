@@ -242,6 +242,8 @@ export function cleanData(target: PadTarget, raw: unknown): PadData {
 /** « auto » : réglage de l'émulateur s'il connaît déjà la manette, sinon correspondance proposée. */
 export type PadChoice = 'auto' | 'emulator' | number
 export interface PadPrefs {
+  /** Laisse les jeux faire vibrer la manette. */
+  rumble: boolean
   /** Fige le jeu quand la manette se débranche. */
   pauseOnLoss: boolean
   /** Modèle à prendre quand plusieurs manettes sont branchées ; vide : la première. */
@@ -251,9 +253,9 @@ export interface PadPrefs {
   /** Cache la flèche de Windows dans Dolphin. */
   hideCursor: boolean
 }
-export const DEFAULT_PAD_PREFS: PadPrefs = { pauseOnLoss: true, preferred: '', pointerSync: true, hideCursor: false }
+export const DEFAULT_PAD_PREFS: PadPrefs = { rumble: true, pauseOnLoss: true, preferred: '', pointerSync: true, hideCursor: false }
 export const cleanPadPrefs = (raw: Partial<PadPrefs> | undefined): PadPrefs => ({
-  pauseOnLoss: raw?.pauseOnLoss !== false, preferred: typeof raw?.preferred === 'string' ? raw.preferred.slice(0, 40) : '', pointerSync: raw?.pointerSync !== false, hideCursor: raw?.hideCursor === true
+  rumble: raw?.rumble !== false, pauseOnLoss: raw?.pauseOnLoss !== false, preferred: typeof raw?.preferred === 'string' ? raw.preferred.slice(0, 40) : '', pointerSync: raw?.pointerSync !== false, hideCursor: raw?.hideCursor === true
 })
 export interface SeenPad { key: string; name: string; family: PadFamily; known: boolean }
 export interface PadsView {

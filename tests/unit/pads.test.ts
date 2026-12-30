@@ -2,10 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { PadManager, type PadReader } from '../../src/main/core/pads'
-import { PAD_WRITERS, sdl2Raw, writePad, type PadContext } from '../../src/main/core/pad-writers'
+import { PAD_WRITERS, sdl2Raw, silence, writePad, type PadContext } from '../../src/main/core/pad-writers'
 import { TuningManager } from '../../src/main/core/tuning'
 import { BUILTIN_PRESETS } from '../../src/shared/emulator-presets'
-import { cleanData, cleanPadPrefs, defaultData, directions, familyOf, inputLabel, isInput, isStick, PAD_TARGETS, padKey, pressed, strength, targetById, targetsOf, type PadData, type PadInfo } from '../../src/shared/pads'
+import { cleanData, cleanPadPrefs, defaultData, directions, familyOf, inputLabel, isInput, isStick, PAD_TARGETS, padKey, pressed, strength, targetById, targetsOf, type PadData, type PadInfo, type PadPrefs } from '../../src/shared/pads'
 import { calibrate, DOLPHIN_ORIGINAL, EXACT, gameCursor } from '../../src/shared/pointer'
 import { DEFAULT_LAUNCH } from '../../src/shared/tuning'
 import { DRIVERS } from '../../src/shared/tuning-drivers'
@@ -175,13 +175,13 @@ function setup(connected: PadInfo[]) {
   const qt = put(join(dir, 'Lime3DS', 'user', 'config', 'qt-config.ini'), '[Controls]\nprofile\\default=true\nprofile=0\nprofiles\\1\\button_a\\default=false\nprofiles\\1\\button_a="code:65,engine:keyboard"\n')
   const game = (title: string, platformId: string) => { const path = put(join(dir, 'jeux', title), title); library.addGame({ path, title, platformId, region: '', cover: null, size: 1 }); return library.games().find((g) => g.path === path)! }
   const tuning = new TuningManager(library, BUILTIN_PRESETS, () => DEFAULT_LAUNCH, { appdata: dir, localappdata: dir, documents: dir }, join(dir, 'en-cours.json'), join(dir, 'origine'), async () => false)
-  const now = { pads: connected }, calls: string[] = []
+  const prefs: Partial<PadPrefs> = {}, now = { pads: connected }, calls: string[] = []
   let speak: (verb: string, value: string) => void = () => {}
   const reader = { list: async () => now.pads, follow: (_mode: string, onLine: typeof speak) => { speak = onLine; return { tell: () => {}, stop: () => { speak = () => {} } } }, dispose: () => {} } as unknown as PadReader
-  const pads = new PadManager(library, tuning, reader, () => cleanPadPrefs({}), () => {}, { lost: () => calls.push('perdue'), back: () => calls.push('revenue'), other: () => calls.push('autre') }, () => {})
+  const pads = new PadManager(library, tuning, reader, () => cleanPadPrefs(prefs), () => {}, { lost: () => calls.push('perdue'), back: () => calls.push('revenue'), other: () => calls.push('autre') }, () => {})
   const launch = (g: ReturnType<typeof game>, e: typeof dolphin) => tuning.prepare(g, e, true, (get) => pads.lines(g, e, get))
   const line = (path: string, key: string): string | undefined => new RegExp(`^${key.replace(/[\\/|+]/g, '\\$&')} ?= ?(.*)$`, 'm').exec(readFileSync(path, 'utf8'))?.[1]
-  return { dir, library, dolphin, lime, wiimote, gcpad, qt, game, tuning, pads, now, launch, line, calls, speak: (verb: string, value: string) => speak(verb, value) }
+  return { prefs, emulator, put, dir, library, dolphin, lime, wiimote, gcpad, qt, game, tuning, pads, now, launch, line, calls, speak: (verb: string, value: string) => speak(verb, value) }
 }
 
 describe('lancement', () => {
@@ -220,6 +220,21 @@ describe('lancement', () => {
     writeFileSync(s.qt, before.replace('"code:65,engine:keyboard"', '"button:0,engine:sdl,guid:03008fe54c050000cc09000000016800,port:0"'))
     expect((await s.pads.gamePad(mario, s.lime)).using).toBe('emulator')
     s.now.pads = [UNKNOWN]; expect((await s.pads.gamePad(mario, s.lime)).using).toBe('unset')
+  })
+  it('coupe la vibration, même dans une manette déjà réglée ou un jeu qui la demande', async () => {
+    const s = setup([PS4]), melee = s.game('melee.iso', 'gamecube'); s.prefs.rumble = false
+    const own = "[GCPad1]\nDevice = SDL/0/PS4 Controller\nButtons/A = `Button S`\nRumble/Motor = `Motor L`\n[GCPad2]\nDevice = XInput/0/Gamepad\nRumble/Motor = Motor R\n"
+    s.put(s.gcpad, own); await s.launch(melee, s.dolphin)
+    const during = readFileSync(s.gcpad, 'utf8'); expect(during).not.toContain('Motor L'); expect(during).not.toContain('Motor R'); expect(during).toContain('Button S')
+    s.tuning.finish(melee.id); expect(readFileSync(s.gcpad, 'utf8')).toBe(own)
+    // Manette réglée par RETRO HUB : le moteur n'est pas branché non plus.
+    const wii = s.game('zelda.iso', 'wii'); await s.launch(wii, s.dolphin); expect(s.line(s.wiimote, 'Rumble/Motor')).toBeUndefined(); s.tuning.finish(wii.id); expect(readFileSync(s.wiimote, 'utf8')).toBe(WIIMOTE)
+    const eden = s.emulator('Eden', 'eden.exe', ['switch']), text = '[Controls]\nvibration_enabled\\default=false\nvibration_enabled=false\n', mario = s.game('mario.nsp', 'switch')
+    const file = s.put(join(s.dir, 'Eden', 'user', 'config', 'qt-config.ini'), text)
+    s.tuning.setGame(mario, eden, 'game', 'main:Controls/vibration_enabled', 'true')
+    await s.launch(mario, eden); expect(s.line(file, 'vibration_enabled')).toBe('false'); s.tuning.finish(mario.id); expect(readFileSync(file, 'utf8')).toBe(text)
+    s.prefs.rumble = true; await s.launch(mario, eden); expect(s.line(file, 'vibration_enabled')).toBe('true'); s.tuning.finish(mario.id)
+    expect(silence('pcsx2', [{ file: 'main', section: 'Pad1', key: 'LargeMotor', value: 'SDL-0/LargeMotor' }, { file: 'main', section: 'Pad1', key: 'Cross', value: 'SDL-0/FaceSouth' }], (_, section, key) => (section === 'Pad2' && key === 'SmallMotor' ? 'SDL-1/SmallMotor' : null)).map((l) => `${l.section}/${l.key}=${l.value}`)).toEqual(['Pad1/Cross=SDL-0/FaceSouth', 'Pad2/SmallMotor='])
   })
   it('signale la manette débranchée, puis revenue', async () => {
     const s = setup([PS4]), wii = s.game('a.iso', 'wii')

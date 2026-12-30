@@ -22,7 +22,7 @@ interface Applied { gameId: number; changes: Change[]; values: Values; level: nu
 const volumeOf = (value: string | undefined): number | null => (value !== undefined && /^\d{1,3}$/.test(value) ? Math.min(100, Number(value)) : null)
 
 /** Lignes à écrire pour une partie, en plus des réglages : la manette et le pointeur de la Wii. */
-export interface ExtraLine { file: string; section: string; key: string; value: string }
+export interface ExtraLine { file: string; section: string; key: string; value: string; wins?: boolean }
 export type ExtraLines = (get: (file: string, section: string, key: string) => string | null) => Promise<ExtraLine[]>
 
 /**
@@ -328,11 +328,13 @@ export class TuningManager {
 
     // La manette de cette partie. Une touche choisie exprès pour ce jeu passe avant elle.
     const controls = await extra((name, section, key) => (own?.get(section, `${key}\\use_global`) === 'false' ? own : files.file(name))?.get(section, key) ?? null)
-    for (const { file: name, section, key, value } of controls) {
+    for (const { file: name, section, key, value, wins } of controls) {
       const file = own?.get(section, `${key}\\use_global`) === 'false' ? own : files.file(name)
       const path = file?.path ?? files.paths[name]!
+      const planned = changes.find((c) => c.path === path && c.section === section && c.key === key)
+      if (planned && wins) { planned.written = value; continue }
       const before = file?.get(section, key) ?? null
-      if (sameValue(before ?? '', value) || !existsSync(dirname(path)) || changes.some((c) => c.path === path && c.section === section && c.key === key)) continue
+      if (sameValue(before ?? '', value) || !existsSync(dirname(path)) || planned) continue
       // L'émulateur réécrit ces lignes à sa façon : elles sont rendues dans tous les cas.
       changes.push({ path, style: driver.style, section, key, before, written: value, force: true, ...(!file && { created: true }), ...(file && !file.has(section) && { added: true }), ...(driver.qt && { qtBefore: file?.get(section, `${key}\\default`) ?? null }) })
     }

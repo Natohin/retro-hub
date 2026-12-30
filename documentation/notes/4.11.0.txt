@@ -1,4 +1,5 @@
 Nouvel onglet Manettes : détection automatique, essai en direct, profils avec boutons, joysticks et zones mortes, export et import.
 Au lancement d'un jeu, la manette est réglée pour l'émulateur, puis vos réglages sont remis.
+La vibration peut être coupée.
 Une manette débranchée met le jeu en pause.
 Dans Dolphin, le curseur de la Wii suit exactement la souris.

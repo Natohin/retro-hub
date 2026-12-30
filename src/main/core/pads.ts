@@ -8,7 +8,7 @@ import { DOLPHIN_ORIGINAL, EXACT, type PointerAim } from '@shared/pointer'
 import type { Emulator, Game } from '@shared/types'
 import type { Library } from './database'
 import { UserError } from './errors'
-import { DOLPHIN_KEYBOARD, KEYBOARD, PAD_WRITERS, pointerLines, writePad, type PadContext, type PadLine } from './pad-writers'
+import { DOLPHIN_KEYBOARD, KEYBOARD, PAD_WRITERS, pointerLines, silence, writePad, type PadContext, type PadLine } from './pad-writers'
 import type { TuningManager } from './tuning'
 
 type Log = (text: string, error?: unknown) => void
@@ -101,7 +101,7 @@ export class PadManager {
       }, () => { this.live = null; this.send({ problem: 'La lecture des manettes s’est arrêtée. Rouvrez cet onglet pour la relancer.' }) })
     } catch (error) { this.send({ problem: (error as Error).message }) }
   }
-  rumble(id: number): void { this.live?.tell(`vibre ${id}`) }
+  rumble(id: number): void { if (this.prefs().rumble) this.live?.tell(`vibre ${id}`) }
   private static seen(pad: PadInfo): SeenPad { return { key: padKey(pad), name: pad.name || FAMILY_NAMES[familyOf(pad)], family: familyOf(pad), known: pad.known } }
   private note(pads: PadInfo[]): void {
     const known = new Map(this.library.seenPads().map((p) => [p.key, JSON.stringify(p)]))
@@ -216,7 +216,7 @@ export class PadManager {
       const keyboard = new Map(DOLPHIN_KEYBOARD)
       const missing = wii && raw('wiimote', 'Wiimote1', 'Device') === null && raw('wiimote', 'Wiimote1', 'Buttons/A') === null
       const get: Get = (file, section, key) => (missing && file === 'wiimote' && section === 'Wiimote1' ? keyboard.get(key) ?? null : raw(file, section, key))
-      const { pointerSync, hideCursor } = this.prefs()
+      const { rumble, pointerSync, hideCursor } = this.prefs()
       const aim = pointerSync ? this.library.gamePad(game.id).aim ?? EXACT : DOLPHIN_ORIGINAL
       const d = await this.decide(game, emulator, get)
       const lines: PadLine[] = d.info && (d.using === 'profile' || d.using === 'default')
@@ -233,9 +233,9 @@ export class PadManager {
       if (wii && mouse && hideCursor) lines.push({ file: 'main', section: 'Interface', key: 'CursorVisibility', value: '0' })
       if (d.pad && d.using !== 'unset') this.used.set(game.id, { key: d.pad.key, name: d.pad.name, aim: null })
       if (wii && mouse && pointerSync) this.used.set(game.id, { ...(this.used.get(game.id) ?? { key: '', name: '' }), aim })
-      this.log(`Manette pour « ${game.title} » avec ${emulator.name} : ${d.pad ? `${d.pad.name} (${d.pad.key}), ${d.target}, ${d.using}${d.profileName && ` « ${d.profileName} »`}` : d.note || 'aucune'}, ${lines.length} ligne(s)`)
+      this.log(`Manette pour « ${game.title} » avec ${emulator.name} : ${d.pad ? `${d.pad.name} (${d.pad.key}), ${d.target}, ${d.using}${d.profileName && ` « ${d.profileName} »`}` : d.note || 'aucune'}, ${lines.length} ligne(s)${rumble ? '' : ', vibration coupée'}`)
       if (d.using === 'unset') this.library.notify('info', 'Manette à régler', `${d.pad!.name} est branchée, mais ses boutons sont inconnus de RETRO HUB. Indiquez-les dans l’onglet Manettes.`)
-      return lines
+      return rumble ? lines : silence(this.tuning.driver(emulator)?.id ?? null, lines, get)
     } catch (error) {
       this.log('Réglage de la manette', error)
       this.library.notify('error', 'Manette', `« ${game.title} » démarre sans le profil de la manette : ${(error as Error).message}`)

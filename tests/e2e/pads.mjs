@@ -89,7 +89,12 @@ await run('manettes', (home) => {
     const menu = page.getByRole('dialog', { name: /^Lancer/ }); await menu.getByText('Profil « Canapé ».').waitFor(); await t.shot('lancement'); await menu.getByRole('button', { name: 'Fermer' }).click()
   })
   await t.step('profil écrit pour Dolphin, puis réglages rendus', async () => {
-    await play(); assert.equal(line('Device'), 'SDL/0/PS4 Controller'); assert.match(line('Buttons/A'), /Click 0.*Button N/); assert.equal(line('Nunchuk/Stick/Dead Zone'), '20'); await stop()
+    await play(); assert.equal(line('Device'), 'SDL/0/PS4 Controller'); assert.match(line('Buttons/A'), /Click 0.*Button N/); assert.equal(line('Nunchuk/Stick/Dead Zone'), '20'); assert.match(line('Rumble/Motor'), /Motor L/); await stop()
+  })
+  await t.step('vibration coupée, puis remise', async () => {
+    await t.nav('Manettes'); const rumble = page.getByRole('switch', { name: /Vibration des manettes/ }); assert.ok(await rumble.isChecked()); await rumble.click(); assert.ok(await until(() => t.button('Faire vibrer').isDisabled(), 'bouton actif')); await t.shot('vibration')
+    await play(); assert.equal(line('Rumble/Motor') || '', ''); assert.match(line('Buttons/A'), /Button N/); await stop()
+    await rumble.click(); await until(() => t.button('Faire vibrer').isEnabled(), 'bouton inactif')
   })
   const overlay = () => t.app.windows().find((w) => w.url().includes('overlay'))
   const beats = () => Number(readFileSync(join(folder, 'battement.txt'), 'utf8') || 0)

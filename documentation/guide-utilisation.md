@@ -172,6 +172,8 @@ Si la manette se débranche pendant le jeu, la partie est mise en pause. Rebranc
 
 RETRO HUB règle le joueur 1. Un émulateur sans fichier de réglages doit avoir été ouvert une fois.
 
+**Vibration des manettes**, dans les préférences de l'onglet, coupe la vibration dans Dolphin, Eden, PCSX2 et DuckStation dès le lancement suivant. Les autres émulateurs n'ont pas ce réglage.
+
 ### Curseur de la Wii
 
 Le curseur du jeu suit la souris de Windows, quelle que soit la taille de la fenêtre. Sans manette, la souris et le clavier suffisent ; avec une manette, choisissez **Viser avec la Wiimote** : la souris, un joystick ou les mouvements de la manette.
