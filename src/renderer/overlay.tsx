@@ -1,6 +1,6 @@
 import '@fontsource-variable/archivo/wdth.css'
 import './styles.css'
-import { Expand, LogOut, Pause, Play, Settings2, Shrink } from 'lucide-react'
+import { Crosshair, Expand, LogOut, Pause, Play, Settings2, Shrink } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { ApiMethod, RetroHubApi } from '@shared/api'
@@ -37,6 +37,7 @@ function Menu(): ReactNode {
   const [tuning, setTuning] = useState<GameTuning | null>(null)
   const [problem, setProblem] = useState('')
   const [quitting, setQuitting] = useState(false)
+  const [message, setMessage] = useState('')
   const first = useRef<HTMLButtonElement>(null)
 
   const call = useCallback(async <K extends ApiMethod>(method: K, ...args: Parameters<RetroHubApi[K]>): Promise<Awaited<ReturnType<RetroHubApi[K]>> | undefined> => {
@@ -57,7 +58,7 @@ function Menu(): ReactNode {
       for (const [name, value] of Object.entries((data.value.themes.find((t) => t.id === prefs.theme) ?? data.value.themes[0]!).colors)) document.documentElement.style.setProperty(`--${name}`, value)
       document.documentElement.dataset.animations = prefs.animations
     }
-    const opened = (): void => { if (document.visibilityState === 'visible') { setQuitting(false); void dress(); first.current?.focus() } }
+    const opened = (): void => { if (document.visibilityState === 'visible') { setQuitting(false); setMessage(''); void dress(); first.current?.focus() } }
     void refresh(); void dress()
     document.addEventListener('visibilitychange', opened)
     const stop = window.retrohub.onChanged(() => void refresh())
@@ -96,6 +97,11 @@ function Menu(): ReactNode {
   }, [call])
 
   if (!live) return null
+  if (live.pointerStep !== null) return (
+    <div className="aim" onClick={(e) => void call('markPointer', e.clientX, e.clientY).then((text) => { if (text) setMessage(text) })}>
+      <p role="status"><b>Repère {live.pointerStep + 1} sur 2.</b> Le jeu est figé : cliquez sur la pointe du curseur du jeu. Échap pour abandonner.</p>
+    </div>
+  )
   const save = (option: string, value: string): void => { if (tuning) void call('setGameTuning', live.gameId, tuning.activeId, option, value).then((t) => { if (t) setTuning(t) }) }
   const quick = tuning?.options.filter((o) => o.quick) ?? []
   return (
@@ -108,12 +114,17 @@ function Menu(): ReactNode {
           {live.canFullscreen && <button className="button" disabled={!live.ready} onClick={() => void call('liveAction', 'fullscreen')}>{live.fullscreen ? <Shrink size={17} /> : <Expand size={17} />}{live.fullscreen ? 'Passer en fenêtre' : 'Plein écran'}</button>}
         </div>
         {!live.ready && <p className="warning">Le contrôle de la partie n’a pas démarré : volume, pause et fermeture sont indisponibles.</p>}
+        {live.padNote && <p className="warning" role="status">{live.padNote}</p>}
+        {message && <p role="status">{message}</p>}
         {problem && <p className="warning" role="alert">{problem}</p>}
         <section><h2>Tout de suite</h2>
           <div className="option"><b>Volume</b><Slider label="Volume" value={live.volume} min={0} max={100} unit=" %" disabled={!live.ready} onMove={(v) => void call('setLiveVolume', v)} onCommit={(v) => void call('setLiveVolume', v)} /></div>
           {live.volume !== live.savedVolume && <button className="button small keep" onClick={() => void call('keepLiveVolume')}>Garder {live.volume} % pour ce jeu</button>}
           {live.actions.map((a) => <button key={a.id} className="menu-action" disabled={!live.ready} onClick={() => void call('liveAction', a.id)}>{a.label}</button>)}
         </section>
+        {live.canPoint && <section><h2>Curseur de la Wii</h2>
+          <p className="quiet">S’il reste décalé dans ce jeu, cliquez sur « Caler le curseur ». Placez ensuite la souris près d’un coin de l’image, rouvrez ce menu avec le raccourci clavier et cliquez sur le curseur du jeu. Recommencez près du coin opposé.</p>
+          <button className="menu-action" disabled={!live.ready} onClick={() => void call('startPointer')}><Crosshair size={15} className="inline-icon" />Caler le curseur</button></section>}
         {tuning && (quick.length > 0 || tuning.profiles.length > 1) && <section><h2>Au prochain lancement{tuning.pending.length > 0 && <span className="badge-text">{tuning.pending.length} en attente</span>}</h2>
           <div className="option"><b>Profil</b><select aria-label="Profil" value={tuning.activeId} onChange={(e) => void call('selectGameProfile', live.gameId, Number(e.target.value)).then((t) => { if (t) setTuning(t) })}>{tuning.profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></div>
           {quick.map((o) => <div key={o.id} className={`option${tuning.pending.includes(o.id) ? ' is-pending' : ''}`}><b>{o.label}</b><TuningControl option={o} value={tuning.resolved[o.id]!.value} keyStyle={tuning.keyStyle} onChange={(v) => save(o.id, v)} /></div>)}

@@ -9,10 +9,14 @@ const SIGN = { compact: '=', spaced: ' = ', nocash: ' == ' } as const
  */
 export class IniFile {
   private readonly lines: string[]
+  /** Marque d'ordre des octets (PPSSPP en met une) : gardée, mais hors du premier titre de section. */
+  private readonly mark: string
   private readonly eol: string
 
   constructor(readonly path: string, private readonly style: TuningDriver['style']) {
-    const text = readFileSync(path, 'latin1')
+    const raw = readFileSync(path, 'latin1')
+    this.mark = raw.startsWith('\xef\xbb\xbf') ? '\xef\xbb\xbf' : ''
+    const text = raw.slice(this.mark.length)
     this.eol = text.includes('\r\n') ? '\r\n' : '\n'
     this.lines = text.split(/\r?\n/)
   }
@@ -70,6 +74,14 @@ export class IniFile {
     this.lines.splice(at, 0, `${key}${SIGN[this.style]}${value}`)
   }
 
+  /** Retire une section vide, quand c'est RETRO HUB qui l'avait ajoutée. */
+  dropEmpty(section: string): void {
+    const range = this.range(section)
+    if (!range || section === '' || this.lines.slice(...range).some((line) => line.trim() !== '')) return
+    this.lines.splice(range[0] - 1, range[1] - range[0] + 1, ...(range[1] === this.lines.length ? [''] : []))
+  }
+  has(section: string): boolean { return this.range(section) !== null }
+
   entries(): { section: string; key: string; value: string }[] {
     let section = ''
     return this.lines.flatMap((text) => {
@@ -82,7 +94,7 @@ export class IniFile {
 
   save(): void {
     const temporary = `${this.path}.retrohub`
-    writeFileSync(temporary, this.lines.join(this.eol), 'latin1')
+    writeFileSync(temporary, this.mark + this.lines.join(this.eol), 'latin1')
     renameSync(temporary, this.path)
   }
 }

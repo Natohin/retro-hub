@@ -24,7 +24,9 @@ if (spawnSync('gh', ['release', 'view', tag], { cwd: root }).status === 0) stop(
 run('git', 'add', '--all')
 const allowed = /^(src|tests|scripts|assets|documentation)\/|^(\.gitignore|\.gitattributes|LICENSE|README\.md|Lancer RETRO HUB\.cmd|electron-builder\.yml|electron\.vite\.config\.ts|package(-lock)?\.json|tsconfig\.json|vitest\.config\.ts)$/
 const personal = /\.(nds|gba|gbc?|nes|sfc|smc|3ds|cia|cci|nsp|xci|iso|chd|rvz|sav|srm|db|exe|dll|zip|7z|rhcarte)$/i
-const refused = run('git', 'ls-files', '-z').split('\0').filter(Boolean).filter((file) => !allowed.test(file) || personal.test(file) || statSync(join(root, file)).size > 5 * 1024 * 1024)
+// Seul programme joint au code : la version officielle de SDL, qui lit les manettes.
+const joined = 'src/native/sdl/SDL3.dll'
+const refused = run('git', 'ls-files', '-z').split('\0').filter(Boolean).filter((file) => file !== joined && (!allowed.test(file) || personal.test(file) || statSync(join(root, file)).size > 5 * 1024 * 1024))
 if (refused.length) { run('git', 'reset'); stop(`Envoi arrêté, fichiers inattendus :\n${refused.join('\n')}`) }
 
 if (run('git', 'status', '--porcelain')) run('git', 'commit', '-m', `Version ${version}\n\n${readFileSync(notes, 'utf8').trim()}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`)

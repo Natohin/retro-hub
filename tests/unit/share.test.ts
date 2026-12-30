@@ -7,6 +7,9 @@ import { BUILTIN_PLATFORMS } from '../../src/shared/platforms'
 import { ProfileSharer } from '../../src/main/core/share'
 import { tempDir } from './temp'
 
+// De vrais dépôts git : lents quand l'ordinateur est occupé.
+vi.setConfig({ testTimeout: 20_000 })
+
 const game = (title: string, plays: number) => ({ title, platformId: 'nes', seconds: plays * 600, plays, lastPlayedAt: plays ? 1e12 : null, cover: null })
 const card = (patch: Partial<ProfileCard> = {}): ProfileCard => ({
   uid: 'a'.repeat(32), issuedAt: 1e12, name: 'Léa', color: '#6a47d6', bio: 'Salut', avatar: null, banner: null, seconds: 1200, plays: 2, recentSeconds: 0, owned: 3,

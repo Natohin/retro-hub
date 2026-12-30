@@ -1,6 +1,7 @@
 import { Play, Settings2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { sameValue, SOURCES, VOLUME, type GameTuning } from '@shared/tuning'
+import { targetById, type GamePad } from '@shared/pads'
 import type { Game, InstalledMods, Result } from '@shared/types'
 import { useStore } from '../store'
 import { Cover } from './GameCard'
@@ -12,14 +13,17 @@ export function LaunchMenu({ game }: { game: Game }): ReactNode {
   const dialog = useRef<HTMLDialogElement>(null)
   const [tuning, setTuning] = useState<GameTuning | null>(null)
   const [mods, setMods] = useState<InstalledMods | null>(null)
+  const [pad, setPad] = useState<GamePad | null>(null)
   const [problem, setProblem] = useState('')
   const saving = useRef<Promise<unknown>>(Promise.resolve())
   const close = (): void => launch(null)
   useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal() }, [])
   useEffect(() => { void call('gameTuning', game.id).then((t) => { if (t) setTuning(t) }) }, [call, game.id])
   useEffect(() => { void call('installedMods', game.id).then((m) => { if (m?.items.length) setMods(m) }) }, [call, game.id])
+  useEffect(() => { void call('gamePad', game.id).then((p) => { if (p) setPad(p) }) }, [call, game.id])
   const wait = (work: Promise<unknown>): void => { saving.current = Promise.all([saving.current, work]) }
   const keep = (work: Promise<GameTuning | undefined>): void => wait(work.then((t) => { if (t) setTuning(t) }))
+  const keepPad = (work: Promise<GamePad | undefined>): void => wait(work.then((p) => { if (p) setPad(p) }))
   const setMod = (id: string, on: boolean): void => wait((async () => {
     // Un message ordinaire passerait sous ce menu : l'erreur est affichée dedans.
     const result = (await window.retrohub.invoke('setInstalledMod', [game.id, id, on])) as Result<true>
@@ -55,6 +59,11 @@ export function LaunchMenu({ game }: { game: Game }): ReactNode {
           <div className="option"><span><b>Volume du jeu</b><span className="quiet">{SOURCES[tuning.volume.source]}</span></span><Slider label="Volume du jeu" value={tuning.volume.value} min={0} max={100} unit=" %" onCommit={(v) => set(VOLUME, String(v))} /></div>
           {fullscreen && <div className="option"><b>Affichage</b><div className="segments small" role="radiogroup" aria-label="Affichage">
             <button role="radio" aria-checked={isFull === true} onClick={() => set(fullscreen.id, fullscreen.on!)}>Plein écran</button><button role="radio" aria-checked={!isFull} onClick={() => set(fullscreen.id, fullscreen.off!)}>Fenêtre</button></div></div>}
+          {pad?.target && <div className="option"><span><b>Manette</b><span className="quiet">{pad.pad ? `${pad.pad.name}. ${pad.using === 'profile' ? `Profil « ${pad.profileName} ».` : pad.note}` : pad.note}</span></span>
+            {pad.pad && <select aria-label="Profil de manette" value={String(pad.choice)} onChange={(e) => keepPad(call('setGamePad', game.id, { choice: e.target.value === 'null' ? null : e.target.value === 'auto' || e.target.value === 'emulator' ? e.target.value : Number(e.target.value) }))}>
+              <option value="null">Choix habituel</option><option value="auto">Automatique</option><option value="emulator">Celle de l’émulateur</option>{pad.profiles.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</div>}
+          {pad?.pad && pad.targets.length > 1 && <div className="option"><b>Jouer comme avec</b><select aria-label="Manette émulée" value={pad.target!} onChange={(e) => keepPad(call('setGamePad', game.id, { target: e.target.value }))}>{pad.targets.map((id) => <option key={id} value={id}>{targetById(id)!.name}</option>)}</select></div>}
+          {pad?.calibrated && <div className="option"><span><b>Curseur de la Wii</b><span className="quiet">Calé pour ce jeu.</span></span><button className="button small" onClick={() => keepPad(call('resetPointer', game.id))}>Effacer le calage</button></div>}
           {mods && <details className="launch-mods" open><summary><b>Mods et codes</b><span className="quiet">{mods.items.filter((m) => m.enabled).length} actif(s) sur {mods.items.length}</span></summary>
             {problem && <p className="warning" role="alert">{problem}</p>}
             {mods.items.map((m) => <div key={m.id} className="option"><span><b>{m.name}</b>{m.problem ? <span className="quiet">{m.problem} Voir la page Modding.</span> : <span className="quiet">{m.kind === 'code' ? 'Code de triche' : 'Mod'}</span>}</span>

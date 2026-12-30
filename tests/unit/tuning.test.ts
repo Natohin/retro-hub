@@ -40,6 +40,12 @@ describe('fichier de réglages', () => {
     file.set('A', 'x', '9'); file.set('A', 'z', '3'); file.set('A', 'y', null); file.set('C', 'n', '1'); file.save()
     expect(read(path)).toBe('; Clé=1\r\n[A]\r\nx = 9\r\nz = 3\r\n\r\n[B B]\r\nx=\xe9\r\n[C]\r\nn = 1\r\n')
   })
+  it('lit la première section d’un fichier marqué, et garde sa marque', () => {
+    const text = '\xef\xbb\xbf[A]\r\nx = 1\r\n', path = put(join(tempDir(), 'm.ini'), text)
+    const file = new IniFile(path, 'spaced')
+    expect(file.get('A', 'x')).toBe('1'); file.set('A', 'x', '2'); file.set('B', 'y', '3'); file.save(); expect(read(path)).toBe('\xef\xbb\xbf[A]\r\nx = 2\r\n[B]\r\ny = 3\r\n')
+    const again = new IniFile(path, 'spaced'); again.set('A', 'x', '1'); again.set('B', 'y', null); again.dropEmpty('B'); again.dropEmpty('A'); again.save(); expect(read(path)).toBe(text)
+  })
   it('lit le format de No$GBA', () => {
     const file = new IniFile(put(join(tempDir(), 'n.ini'), 'Sound Volume == 50%\r\n'), 'nocash')
     expect(file.entries()).toEqual([{ section: '', key: 'Sound Volume', value: '50%' }])

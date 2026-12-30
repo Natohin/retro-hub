@@ -5,7 +5,7 @@ import type { Game, Platform, Prefs, Profile, Result, ScanProgress, ScanResult, 
 
 declare global { interface Window { retrohub: Bridge } }
 
-export type Page = 'profile' | 'home' | 'library' | 'consoles' | 'favorites' | 'recent' | 'saves' | 'stats' | 'emulators' | 'modding' | 'plugins' | 'settings' | 'tuning'
+export type Page = 'profile' | 'home' | 'library' | 'consoles' | 'favorites' | 'recent' | 'saves' | 'stats' | 'emulators' | 'pads' | 'modding' | 'plugins' | 'settings' | 'tuning'
 export interface TuningView { tab: 'global' | 'emulator' | 'game'; id: number | null }
 export type SettingsTab = 'general' | 'look' | 'profiles' | 'keys' | 'care'
 export interface Toast { id: number; kind: 'info' | 'error'; text: string; action?: { label: string; run: () => void } }

@@ -8,6 +8,7 @@ import { app, clipboard, dialog, nativeImage, shell, type BrowserWindow, type Op
 import type { RetroHubApi } from '@shared/api'
 import { publicCard, renderPage } from '@shared/page'
 import { cleanPrefs, isUsableShortcut } from '@shared/prefs'
+import { cleanPadPrefs } from '@shared/pads'
 import { COLOR_LABELS, isColor } from '@shared/themes'
 import { cleanLaunch, VOLUME } from '@shared/tuning'
 import type { Emulator, Game, ModRequirement, ThemeColors, Theme, EmulatorCandidate, EmulatorInput, EmulatorPreset, GameEdit, Platform, ScanResult, UpdateInfo } from '@shared/types'
@@ -29,6 +30,7 @@ import { start, type Launcher } from './core/launcher'
 import type { SaveManager } from './core/saves'
 import type { Scanner } from './core/scanner'
 import type { TuningManager } from './core/tuning'
+import { PADS_EXTENSION, type PadManager } from './core/pads'
 import type { LiveGames } from './live'
 import { log } from './log'
 
@@ -45,6 +47,7 @@ export interface Services {
   mods: ModManager
   plugins: PluginManager
   tuning: TuningManager
+  pads: PadManager
   live: LiveGames
   themes: () => Theme[]
   platforms: Platform[]
@@ -68,7 +71,7 @@ export interface Background {
 }
 
 export function createHandlers(s: Services): RetroHubApi & Background {
-  const { library, config, scanner, launcher, platforms, presets, saves, mods, plugins, tuning, live } = s
+  const { library, config, scanner, launcher, platforms, presets, saves, mods, plugins, tuning, live, pads } = s
   const installed = new InstalledModsManager(tuning, join(s.home, 'database', 'reglages-origine'))
   let installedCounts: Record<number, number> = {}
   let downloading: Promise<true> | null = null
@@ -503,7 +506,36 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       window.webContents.send('rh:tuning', id)
     },
 
+    async pads() { return pads.view() },
+    async followPads(on) { pads.follow(on === true) },
+    async rumblePad(id) { pads.rumble(integer(id)) },
+    async savePadProfile(id, profile, key) { const saved = pads.save(id === null ? null : integer(id), profile, key === null ? null : text(key, 'Manette', 60)); s.changed(); return saved },
+    async deletePadProfile(id) { library.deletePadProfile(integer(id)); s.changed(); return true },
+    async setPadChoice(target, key, choice) { pads.choose(text(target, 'Manette émulée', 40), text(key, 'Manette', 60), choice); s.changed(); return true },
+    async forgetPad(key) { library.forgetPad(text(key, 'Manette', 60)); s.changed(); return true },
+    async exportPadProfiles(ids) {
+      const content = pads.exportText(ids.map(integer))
+      const { canceled, filePath } = await dialog.showSaveDialog(s.window(), { title: 'Enregistrer les profils de manette', defaultPath: `manettes.${PADS_EXTENSION}`, filters: [{ name: 'Profils de manette RETRO HUB', extensions: [PADS_EXTENSION] }] })
+      if (canceled || !filePath) return null
+      await writeFileAsync(filePath, content)
+      return filePath
+    },
+    async importPadProfiles() {
+      const path = (await pick({ title: 'Choisir des profils de manette', properties: ['openFile'], filters: [{ name: 'Profils de manette RETRO HUB', extensions: [PADS_EXTENSION] }] }))?.[0]
+      if (!path) return null
+      if ((await stat(path)).size > 2 * 1024 * 1024) fail('Ce fichier est trop gros pour des profils de manette.')
+      const added = pads.importText(await readFile(path, 'utf8'))
+      s.changed()
+      return added
+    },
+    async gamePad(id) { return pads.gamePad(...played(id)) },
+    async setGamePad(id, patch) { const [game, emulator] = played(id); pads.setGame(game, patch ?? {}); return pads.gamePad(game, emulator) },
+    async resetPointer(id) { const [game, emulator] = played(id); pads.keepPointer(game.id, null); return pads.gamePad(game, emulator) },
+    async startPointer() { live.startPointer() },
+    async markPointer(x, y) { return live.markPointer(Number(x), Number(y)) },
+
     async updateSettings(patch) {
+      if (patch.pads) config.update({ pads: cleanPadPrefs({ ...config.get().pads, ...patch.pads }) })
       for (const key of ['autoBackup', 'scanOnStart', 'minimizeOnLaunch', 'checkUpdates', 'autoAdd', 'autoCovers', 'searchPc'] as const) {
         if (patch[key] !== undefined) config.update({ [key]: patch[key] === true })
       }

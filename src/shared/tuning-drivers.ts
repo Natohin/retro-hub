@@ -340,7 +340,7 @@ const pad = from('pad', ['True', 'False'])
 const dolphinFile = (name: string) => [{ path: `{exe}/User/Config/${name}.ini`, when: '{exe}/portable.txt' }, { path: `{documents}/Dolphin Emulator/Config/${name}.ini`, when: '{documents}/Dolphin Emulator' }, { path: `{appdata}/Dolphin Emulator/Config/${name}.ini`, when: '' }]
 const dolphin: TuningDriver = {
   id: 'dolphin', style: 'spaced', keyStyle: 'dinput', sparse: true,
-  files: { main: dolphinFile('Dolphin'), gfx: dolphinFile('GFX'), pad: dolphinFile('GCPadNew') },
+  files: { main: dolphinFile('Dolphin'), gfx: dolphinFile('GFX'), pad: dolphinFile('GCPadNew'), wiimote: dolphinFile('WiimoteNew') },
   volume: { file: 'main', section: 'DSP', key: 'Volume', fallback: '100', ...linear(100) },
   options: [
     gfx.pick('graphics', 'Settings/InternalResolution', 'Résolution interne', '1', [['0', 'Selon la fenêtre'], ['1', 'Native (640 × 528)'], ['2', '2 fois (720p)'], ['3', '3 fois (1080p)'], ['4', '4 fois (1440p)'], ['5', '5 fois'], ['6', '6 fois (4K)'], ['7', '7 fois'], ['8', '8 fois (5K)']], { quick: true }),
@@ -394,5 +394,17 @@ const nogba: TuningDriver = {
   notes: ['No$GBA ne documente pas les valeurs admises par ses options. RETRO HUB règle son volume, le met en pause et montre son fichier de réglages, sans deviner le reste.']
 }
 
-export const DRIVERS: TuningDriver[] = [lime, eden, mgba, melonds, desmume, dolphin, nogba]
+/** Émulateurs dont RETRO HUB règle les manettes et le volume ; le reste de leurs options reste chez eux. */
+const padsOnly = (id: string, name: string, files: TuningDriver['files']): TuningDriver => ({
+  id, style: 'spaced', keyStyle: 'qt', sparse: true, options: [], presets: { performance: {}, balanced: {}, quality: {} }, volume: null, fullscreenKeys: null, live: [], files,
+  notes: [`RETRO HUB règle les manettes et le volume de ${name}. Ses autres réglages se changent dans ${name}, ou ligne par ligne ci-dessous.`]
+})
+const pcsx2 = padsOnly('pcsx2', 'PCSX2', { main: [{ path: '{exe}/inis/PCSX2.ini', when: '{exe}/portable.ini' }, { path: '{exe}/inis/PCSX2.ini', when: '{exe}/portable.txt' }, { path: '{documents}/PCSX2/inis/PCSX2.ini', when: '' }] })
+const duckstation = padsOnly('duckstation', 'DuckStation', { main: [
+  { path: '{exe}/settings.ini', when: '{exe}/portable.txt' }, { path: '{exe}/settings.ini', when: '{exe}/settings.ini' }, { path: '{documents}/DuckStation/settings.ini', when: '{documents}/DuckStation/settings.ini' }, { path: '{localappdata}/DuckStation/settings.ini', when: '' }
+] })
+const ppssppFile = (name: string) => [{ path: `{documents}/PPSSPP/PSP/SYSTEM/${name}.ini`, when: '{exe}/installed.txt' }, { path: `{exe}/memstick/PSP/SYSTEM/${name}.ini`, when: '{exe}/memstick' }, { path: `{documents}/PPSSPP/PSP/SYSTEM/${name}.ini`, when: '' }]
+const ppsspp = padsOnly('ppsspp', 'PPSSPP', { main: ppssppFile('ppsspp'), controls: ppssppFile('controls') })
+
+export const DRIVERS: TuningDriver[] = [lime, eden, mgba, melonds, desmume, dolphin, nogba, pcsx2, duckstation, ppsspp]
 export const driverFor = (presetId: string | null): TuningDriver | null => DRIVERS.find((d) => d.id === presetId) ?? null

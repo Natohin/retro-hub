@@ -1,4 +1,5 @@
 import { DEFAULT_LAUNCH } from '../../src/shared/tuning'
+import { DEFAULT_PAD_PREFS } from '../../src/shared/pads'
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -25,7 +26,7 @@ beforeEach(() => {
   mkdirSync(states(), { recursive: true })
   library.addGame({ path: rom, title: 'Zelda', region: '', platformId: 'snes', cover: null, size: 3 })
   library.saveEmulator(null, { name: 'E', exePath: 'e.exe', args: '{rom}', platforms: [{ platformId: 'snes', core: '', isDefault: true }], savesDirs: [states()] })
-  saves = new SaveManager(library, () => ({ gamesDir: '', savesDir, activeProfile: 1, autoBackup: true, keepBackups: 2, scanOnStart: false, minimizeOnLaunch: false, updateSource: '', checkUpdates: false, autoAdd: false, autoCovers: false, searchPc: false, emulatorDirs: [], ignoredEmulators: [], shares: {}, launch: DEFAULT_LAUNCH }), new Set(['sfc', 'zip']), (id) => running.includes(id))
+  saves = new SaveManager(library, () => ({ gamesDir: '', savesDir, activeProfile: 1, autoBackup: true, keepBackups: 2, scanOnStart: false, minimizeOnLaunch: false, updateSource: '', checkUpdates: false, autoAdd: false, autoCovers: false, searchPc: false, emulatorDirs: [], ignoredEmulators: [], shares: {}, launch: DEFAULT_LAUNCH, pads: DEFAULT_PAD_PREFS }), new Set(['sfc', 'zip']), (id) => running.includes(id))
 })
 const paths = async (): Promise<string[]> => (await saves.forGame(1)).items.map((i) => i.path).sort()
 

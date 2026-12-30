@@ -1,4 +1,4 @@
-import { ChartColumn, Save, Blocks, ChevronsLeft, ChevronsRight, Cpu, Gamepad2, History, House, Library as LibraryIcon, Settings as SettingsIcon, Star, UserRound, Wrench, X } from 'lucide-react'
+import { ChartColumn, Save, Joystick, Blocks, ChevronsLeft, ChevronsRight, Cpu, Gamepad2, History, House, Library as LibraryIcon, Settings as SettingsIcon, Star, UserRound, Wrench, X } from 'lucide-react'
 import { useEffect, useState, type DragEvent, type ReactNode } from 'react'
 import { GameEditor } from './components/GameEditor'
 import { GameSavesDialog } from './components/GameSavesDialog'
@@ -17,13 +17,14 @@ import { Profile } from './pages/Profile'
 import { Tuning } from './pages/Tuning'
 import { Settings } from './pages/Settings'
 import { CARD_EXTENSION } from '@shared/card'
+import { Pads } from './pages/Pads'
 import { Plugins } from './pages/Plugins'
 import { describeKey, SHORTCUT_ACTIONS, type ShortcutAction } from '@shared/prefs'
 import { useStore, type Page } from './store'
 
 const NAV: [Page, string, typeof House][] = [
   ['home', 'Accueil', House], ['profile', 'Profil', UserRound], ['library', 'Bibliothèque', LibraryIcon], ['consoles', 'Consoles', Gamepad2], ['favorites', 'Favoris', Star],
-  ['recent', 'Récents', History], ['saves', 'Sauvegardes', Save], ['stats', 'Statistiques', ChartColumn], ['emulators', 'Émulateurs', Cpu], ['modding', 'Modding', Wrench], ['plugins', 'Plugins', Blocks], ['settings', 'Paramètres', SettingsIcon]
+  ['recent', 'Récents', History], ['saves', 'Sauvegardes', Save], ['stats', 'Statistiques', ChartColumn], ['emulators', 'Émulateurs', Cpu], ['pads', 'Manettes', Joystick], ['modding', 'Modding', Wrench], ['plugins', 'Plugins', Blocks], ['settings', 'Paramètres', SettingsIcon]
 ]
 
 function Rail(): ReactNode {
@@ -114,6 +115,7 @@ export function App(): ReactNode {
           {page === 'saves' && <Saves />}
           {page === 'stats' && <Stats />}
           {page === 'emulators' && <Emulators />}
+          {page === 'pads' && <Pads />}
           {page === 'modding' && <Modding />}
           {page === 'plugins' && <Plugins />}
           {page === 'tuning' && <Tuning />}

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { API_METHODS, type Bridge } from '@shared/api'
+import type { PadNews } from '@shared/pads'
 import type { ScanProgress } from '@shared/types'
 
 const allowed = new Set<string>(API_METHODS)
@@ -16,6 +17,7 @@ const bridge: Bridge = {
   onScan: (listener) => listen<ScanProgress>('rh:scan', listener),
   onTuning: (listener) => listen<number>('rh:tuning', listener),
   onUpdateProgress: (listener) => listen<number>('rh:update', listener),
+  onPads: (listener) => listen<PadNews>('rh:pads', listener),
   pathForFile: (file) => webUtils.getPathForFile(file)
 }
 contextBridge.exposeInMainWorld('retrohub', bridge)

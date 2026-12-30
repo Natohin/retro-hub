@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BrowserWindow, globalShortcut, screen } from 'electron'
+import { calibrate, type PointerAim, type PointerMark } from '@shared/pointer'
 import { fromLevel, toLevel, type LaunchPrefs, type LiveSession } from '@shared/tuning'
 import type { Emulator, Game } from '@shared/types'
 import type { Library } from './core/database'
@@ -11,7 +12,10 @@ import type { TuningManager } from './core/tuning'
 const here = dirname(fileURLToPath(import.meta.url))
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
-interface Live { game: Game; emulator: Emulator | null; companion: Companion | null; level: number; savedLevel: number; paused: boolean; fullscreen: boolean | null; closing: boolean }
+interface Live { game: Game; emulator: Emulator | null; companion: Companion | null; level: number; savedLevel: number; paused: boolean; fullscreen: boolean | null; closing: boolean; pointer: Pointing | null; padNote: string; /** Ouvert parce que la manette a disparu. */ waitsPad: boolean }
+/** Calage en cours : repères pris, et place de la souris au moment du dernier arrêt. */
+interface Pointing { marks: PointerMark[]; mouse: { x: number; y: number } | null }
+export interface PointerHooks { aim(gameId: number): PointerAim | null; keep(gameId: number, aim: PointerAim): void }
 
 /** Parties en cours : volume, pause, raccourcis de l'émulateur et menu affiché par-dessus le jeu. */
 export class LiveGames {
@@ -24,13 +28,13 @@ export class LiveGames {
     private readonly library: Library, private readonly tuning: TuningManager, private readonly prefs: () => LaunchPrefs,
     /** Compagnon prêt à démarrer ; null s'il n'a pas pu être installé. */
     readonly companionExe: string | null,
-    private readonly devUrl: string | undefined, private readonly log: (text: string, error?: unknown) => void
+    private readonly devUrl: string | undefined, private readonly log: (text: string, error?: unknown) => void, private readonly pointer: PointerHooks
   ) {}
 
   // ─── Suivi des parties ───────────────────────────────────
   started(game: Game, emulator: Emulator | null, pid: number): void {
     const noted = this.tuning.levelOf(game.id)
-    const live: Live = { game, emulator, companion: null, level: noted?.level ?? 1, savedLevel: noted?.level ?? 1, paused: false, fullscreen: null, closing: false }
+    const live: Live = { game, emulator, companion: null, level: noted?.level ?? 1, savedLevel: noted?.level ?? 1, paused: false, fullscreen: null, closing: false, pointer: null, padNote: '', waitsPad: false }
     this.games.delete(game.id)
     this.games.set(game.id, live)
     if (this.companionExe) try {
@@ -93,7 +97,8 @@ export class LiveGames {
     const actions = live.emulator ? this.tuning.actions(live.emulator) : { fullscreen: null, live: [] }
     return {
       gameId: live.game.id, title: live.game.title, emulatorName: live.emulator?.name ?? 'l’émulateur', profileName: live.emulator ? this.tuning.profileName(live.game.id, live.emulator.id) : '',
-      volume: fromLevel(live.level), savedVolume: fromLevel(live.savedLevel), paused: live.paused, fullscreen: live.fullscreen, canFullscreen: actions.fullscreen !== null, actions: actions.live, ready: live.companion?.ready ?? false, closing: live.closing
+      volume: fromLevel(live.level), savedVolume: fromLevel(live.savedLevel), paused: live.paused, fullscreen: live.fullscreen, canFullscreen: actions.fullscreen !== null, actions: actions.live, ready: live.companion?.ready ?? false, closing: live.closing,
+      pointerStep: live.pointer?.mouse ? live.pointer.marks.length : null, canPoint: this.pointer.aim(live.game.id) !== null, padNote: live.padNote
     }
   }
 
@@ -145,6 +150,63 @@ export class LiveGames {
     await helper.ask(force ? 'kill' : 'close', force ? 'killed' : 'closing')
   }
 
+  // ─── Manette et pointeur ─────────────────────────────────
+  /** La manette de la partie a disparu : le jeu s'arrête et l'explique. */
+  async padLost(gameId: number, name: string): Promise<void> {
+    const live = this.games.get(gameId)
+    if (!live) return
+    live.padNote = `${name} est débranchée. Rebranchez-la : le jeu reprendra seul.`
+    if (this.front() === live && !this.open) { live.waitsPad = true; await this.show(true) } else this.refresh()
+  }
+  async padBack(gameId: number): Promise<void> {
+    const live = this.games.get(gameId)
+    if (!live) return
+    live.padNote = ''
+    if (live.waitsPad && this.open) await this.resume()
+    else this.refresh()
+    live.waitsPad = false
+  }
+  padOther(gameId: number): void {
+    const live = this.games.get(gameId)
+    if (!live) return
+    live.padNote = 'Une autre manette est branchée. Un émulateur ne lit ses réglages qu’au démarrage : quittez le jeu et relancez-le pour jouer avec elle, ou rebranchez la première.'
+    this.refresh()
+  }
+
+  startPointer(): void {
+    const live = this.need()
+    if (!this.pointer.aim(live.game.id)) throw new UserError('INVALID', 'Le pointeur de ce jeu ne suit pas la souris.')
+    live.pointer = { marks: [], mouse: null }
+    void this.resume()
+  }
+  /** Position dans l'image du jeu, de −1 à 1. L'image, en 16/9, est centrée dans la fenêtre. */
+  private inImage(x: number, y: number): { x: number; y: number } {
+    const b = this.overlay!.getBounds()
+    const scale = Math.min(b.width / 16, b.height / 9) / 2
+    return { x: (x - b.x - b.width / 2) / (16 * scale), y: (y - b.y - b.height / 2) / (9 * scale) }
+  }
+  /** L'utilisateur a montré la pointe du curseur du jeu, figé. Renvoie le résultat, ou '' s'il manque un repère. */
+  async markPointer(x: number, y: number): Promise<string> {
+    const live = this.need()
+    const b = this.overlay!.getBounds()
+    const step = live.pointer
+    if (!step?.mouse) throw new UserError('INVALID', 'Le calage n’est pas commencé.')
+    step.marks.push({ mouse: this.inImage(step.mouse.x, step.mouse.y), cursor: this.inImage(b.x + x, b.y + y) })
+    step.mouse = null
+    if (step.marks.length < 2) {
+      this.hide()
+      await live.companion?.ask('focus', 'focus')
+      return ''
+    }
+    live.pointer = null
+    const aim = calibrate(this.pointer.aim(live.game.id)!, step.marks[0]!, step.marks[1]!)
+    this.log(`Calage du pointeur de « ${live.game.title} » : ${JSON.stringify(step.marks)} -> ${JSON.stringify(aim)}`)
+    this.refresh()
+    if (!aim) throw new UserError('INVALID', 'Les deux repères sont trop proches ou incohérents. Recommencez avec deux coins opposés de l’image.')
+    this.pointer.keep(live.game.id, aim)
+    return 'Calage enregistré. Dolphin ne le lit qu’au démarrage : quittez le jeu et relancez-le.'
+  }
+
   // ─── Menu ────────────────────────────────────────────────
   private async place(live: Live): Promise<void> {
     const [left, top, width, height, state] = (await live.companion?.ask('window', 'window'))?.split(' ') ?? []
@@ -180,10 +242,11 @@ export class LiveGames {
     const live = this.front()
     if (!live || this.open) return
     this.open = true
+    if (live.pointer) live.pointer.mouse = screen.getCursorScreenPoint()
     try {
       const window = await this.window()
       await this.place(live)
-      if (pad || this.prefs().menuPauses) await live.companion?.ask('pause 1', 'paused')
+      if (pad || live.pointer || this.prefs().menuPauses) await live.companion?.ask('pause 1', 'paused')
       if (!this.games.has(live.game.id)) return this.hide()
       this.refresh()
       window.show()
@@ -195,7 +258,10 @@ export class LiveGames {
   /** Ferme le menu et rend la main au jeu, en le réveillant s'il était figé. */
   async resume(): Promise<void> {
     this.hide()
-    await this.front()?.companion?.ask('focus', 'focus')
+    const live = this.front()
+    // Fermer pendant qu'un repère est attendu abandonne le calage.
+    if (live?.pointer?.mouse) live.pointer = null
+    await live?.companion?.ask('focus', 'focus')
   }
   /** Ferme le menu pour ouvrir RETRO HUB ; un jeu figé le reste. */
   leave(): void { this.hide() }

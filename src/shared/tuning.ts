@@ -184,4 +184,10 @@ export interface LiveSession {
   ready: boolean
   /** Fermeture déjà demandée, sans effet pour l'instant. */
   closing: boolean
+  /** Calage du pointeur de la Wii : nombre de repères déjà pris ; null s'il n'est pas en cours. */
+  pointerStep: number | null
+  /** Le jeu a un pointeur qui peut être calé sur la souris. */
+  canPoint: boolean
+  /** Ce qui vient d'arriver à la manette. */
+  padNote: string
 }

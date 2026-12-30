@@ -1,3 +1,4 @@
+import type { PadPrefs } from './pads'
 import type { LaunchPrefs } from './tuning'
 export interface Platform {
   id: string
@@ -159,9 +160,11 @@ export interface Settings {
   shares: Record<string, ProfileShare>
   /** Lancement des jeux et réglages communs à tous. */
   launch: LaunchPrefs
+  /** Manettes et pointeur de la Wii. */
+  pads: PadPrefs
 }
 export interface ProfileShare { slug: string; url: string; hash: string }
-export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>> & { launch?: Partial<LaunchPrefs> }
+export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>> & { launch?: Partial<LaunchPrefs>; pads?: Partial<PadPrefs> }
 
 /** Préférences propres à un profil. */
 export interface Prefs {

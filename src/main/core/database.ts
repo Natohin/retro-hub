@@ -4,6 +4,8 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from 'node:sqlit
 import { DEFAULT_PREFS, readPrefs } from '@shared/prefs'
 import type { GameProfile, PresetId, Values } from '@shared/tuning'
 import type { ProfileCard } from '@shared/card'
+import { choiceKey, cleanData, targetById, type PadChoice, type PadData, type PadFamily, type PadProfile, type SeenPad } from '@shared/pads'
+import type { PointerAim } from '@shared/pointer'
 import type { BackupKind, Category, Emulator, EmulatorInput, Game, GameEdit, Notification, Prefs, Profile, ScanFolder, Session, DatabaseStatus } from '@shared/types'
 import { UserError } from './errors'
 
@@ -136,6 +138,11 @@ const MIGRATIONS = [`
     game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE, emulator_id INTEGER NOT NULL REFERENCES emulators(id) ON DELETE CASCADE,
     vals TEXT NOT NULL, profile_id INTEGER REFERENCES tuning_profiles(id) ON DELETE SET NULL, PRIMARY KEY (game_id, emulator_id)
   ) WITHOUT ROWID;
+`, `
+  CREATE TABLE pad_profiles (id INTEGER PRIMARY KEY, target TEXT NOT NULL, family TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, data TEXT NOT NULL, UNIQUE (target, family, name));
+  CREATE TABLE pad_choices (target TEXT NOT NULL, pad TEXT NOT NULL, choice TEXT NOT NULL, PRIMARY KEY (target, pad)) WITHOUT ROWID;
+  CREATE TABLE seen_pads (pad TEXT PRIMARY KEY, name TEXT NOT NULL, family TEXT NOT NULL, known INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE TABLE game_pads (game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, target TEXT, choice TEXT, aim TEXT);
 `]
 
 export interface BackupRow {
@@ -365,6 +372,41 @@ export class Library {
   }
   emulatorValues(id: number): Values { return Library.values(this.all('SELECT vals FROM emulator_tuning WHERE emulator_id = ?', id)[0]?.vals ?? '{}') }
   setEmulatorValues(id: number, values: Values): void { this.run('INSERT OR REPLACE INTO emulator_tuning VALUES (?, ?)', id, JSON.stringify(values)) }
+
+  // ─── Manettes ────────────────────────────────────────────
+  padProfiles(): PadProfile[] {
+    return this.all('SELECT * FROM pad_profiles ORDER BY name').flatMap((r) => {
+      const target = targetById(String(r.target))
+      return target ? [{ id: Number(r.id), target: target.id, family: String(r.family) as PadFamily, name: String(r.name), data: cleanData(target, JSON.parse(String(r.data))) }] : []
+    })
+  }
+  addPadProfile({ target, family, name, data }: Omit<PadProfile, 'id'>): number { return this.insert('INSERT INTO pad_profiles (target, family, name, data) VALUES (?, ?, ?, ?)', target, family, name, JSON.stringify(data)) }
+  updatePadProfile(id: number, name: string, data: PadData): void { this.run('UPDATE pad_profiles SET name = ?, data = ? WHERE id = ?', name, JSON.stringify(data), id) }
+  deletePadProfile(id: number): void {
+    this.transaction(() => {
+      this.run('DELETE FROM pad_profiles WHERE id = ?', id)
+      this.run('DELETE FROM pad_choices WHERE choice = ?', String(id))
+      this.run('UPDATE game_pads SET choice = NULL WHERE choice = ?', String(id))
+    })
+  }
+  padChoices(): Record<string, PadChoice> { return Object.fromEntries(this.all('SELECT * FROM pad_choices').map((r) => [choiceKey(String(r.target), String(r.pad)), Library.padChoice(r.choice)!])) }
+  setPadChoice(target: string, pad: string, choice: PadChoice): void {
+    if (choice === 'auto') this.run('DELETE FROM pad_choices WHERE target = ? AND pad = ?', target, pad)
+    else this.run('INSERT OR REPLACE INTO pad_choices VALUES (?, ?, ?)', target, pad, String(choice))
+  }
+  private static padChoice(raw: unknown): PadChoice | null { return raw === null || raw === undefined ? null : raw === 'auto' || raw === 'emulator' ? raw : Number(raw) }
+  seenPads(): SeenPad[] { return this.all('SELECT * FROM seen_pads ORDER BY name').map((r) => ({ key: String(r.pad), name: String(r.name), family: String(r.family) as PadFamily, known: r.known === 1 })) }
+  notePad({ key, name, family, known }: SeenPad): void { this.run('INSERT OR REPLACE INTO seen_pads VALUES (?, ?, ?, ?)', key, name, family, known ? 1 : 0) }
+  forgetPad(key: string): void { this.transaction(() => { this.run('DELETE FROM seen_pads WHERE pad = ?', key); this.run('DELETE FROM pad_choices WHERE pad = ?', key) }) }
+  gamePad(gameId: number): { target: string | null; choice: PadChoice | null; aim: PointerAim | null } {
+    const row = this.all('SELECT * FROM game_pads WHERE game_id = ?', gameId)[0]
+    return { target: (row?.target as string | null | undefined) ?? null, choice: Library.padChoice(row?.choice), aim: row?.aim ? JSON.parse(String(row.aim)) as PointerAim : null }
+  }
+  setGamePad(gameId: number, patch: Partial<{ target: string | null; choice: PadChoice | null; aim: PointerAim | null }>): void {
+    const { target, choice, aim } = { ...this.gamePad(gameId), ...patch }
+    this.run('INSERT OR REPLACE INTO game_pads VALUES (?, ?, ?, ?)', gameId, target, choice === null ? null : String(choice), aim && JSON.stringify(aim))
+  }
+
   /** Valeurs d'avant les changements faits depuis RETRO HUB ; null : la ligne n'existait pas. */
   originals(path: string): { section: string; key: string; value: string | null }[] {
     return this.all('SELECT section, key, value FROM tuning_originals WHERE path = ?', path).map((r) => ({ section: String(r.section), key: String(r.key), value: r.value as string | null }))

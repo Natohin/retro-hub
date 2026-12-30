@@ -15,6 +15,7 @@ import { UserError } from './core/errors'
 import { isProgramOpen, Launcher } from './core/launcher'
 import { placeCompanion } from './core/companion'
 import { TuningManager } from './core/tuning'
+import { PadManager, PadReader } from './core/pads'
 import { ModManager } from './core/mods'
 import { Unpacker } from './core/packed'
 import { PluginManager } from './core/plugins'
@@ -135,8 +136,19 @@ async function main(home: string): Promise<void> {
   const tuning = new TuningManager(library, presets, () => config.get().launch,
     { appdata: app.getPath('appData'), localappdata: process.env.LOCALAPPDATA ?? join(app.getPath('home'), 'AppData', 'Local'), documents: app.getPath('documents') },
     join(home, 'database', 'reglages-en-cours.json'), join(home, 'database', 'reglages-origine'), isProgramOpen)
-  const live = new LiveGames(library, tuning, () => config.get().launch,
-    placeCompanion(app.isPackaged ? join(process.resourcesPath, 'native', 'partie.exe') : join(app.getAppPath(), 'out', 'native', 'partie.exe'), join(app.getPath('userData'), 'outils')), devUrl, log)
+  const native = (name: string): string => (app.isPackaged ? join(process.resourcesPath, 'native', name) : join(app.getAppPath(), 'out', 'native', name))
+  const live: LiveGames = new LiveGames(library, tuning, () => config.get().launch, placeCompanion(native('partie.exe'), join(app.getPath('userData'), 'outils')), devUrl, log,
+    { aim: (id) => pads.pointer(id), keep: (id, aim) => pads.keepPointer(id, aim) })
+  // RETROHUB_PADS : lecteur de remplacement, pour les essais sans manette.
+  const readerExe = process.env.RETROHUB_PADS ?? native('manettes.exe')
+  const pads: PadManager = new PadManager(library, tuning, new PadReader(existsSync(readerExe) ? readerExe : null, log), () => config.get().pads, (news) => send('rh:pads', news), {
+    lost: (id, name) => {
+      if (config.get().pads.pauseOnLoss) live.padLost(id, name).catch(background('Manette débranchée'))
+      else { library.notify('info', 'Manette débranchée', `${name} ne répond plus.`); send('rh:changed') }
+    },
+    back: (id) => { live.padBack(id).catch(background('Manette rebranchée')) },
+    other: (id) => live.padOther(id)
+  }, log)
   if (!live.companionExe) log('Compagnon de partie introuvable : volume, pause et menu de partie indisponibles')
   const launcher: Launcher = new Launcher(library, platforms, changed, (gameId) => {
     plugins.emitGame('game-finished', gameId)
@@ -153,9 +165,10 @@ async function main(home: string): Promise<void> {
     const path = await mods.launchPath(game)
     return path === game.path ? unpacker.ready(game) : path
   }, join(home, 'database', 'parties-en-cours.json'), {
-    prepare: (game, emulator) => tuning.prepare(game, emulator, live.companionExe !== null),
-    started: (game, emulator, pid) => live.started(game, emulator, pid),
+    prepare: (game, emulator) => tuning.prepare(game, emulator, live.companionExe !== null, (get) => pads.lines(game, emulator, get)),
+    started: (game, emulator, pid) => { live.started(game, emulator, pid); pads.started(game.id) },
     ended: (gameId) => {
+      pads.ended(gameId)
       live.ended(gameId)
       try { tuning.finish(gameId) } catch (error) {
         log('Remise des réglages', error)
@@ -164,7 +177,7 @@ async function main(home: string): Promise<void> {
     }
   })
   const handlers = createHandlers({
-    home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, unpacker, gameExtensions, saves, mods, plugins, tuning, live, platforms, presets, changed, themes,
+    home, config, library, scanner, covers: new CoverFinder(join(home, 'database', 'covers', 'listes')), launcher, unpacker, gameExtensions, saves, mods, plugins, tuning, pads, live, platforms, presets, changed, themes,
     window: () => window ?? BrowserWindow.getAllWindows()[0]!
   })
 
@@ -231,6 +244,7 @@ async function main(home: string): Promise<void> {
     launcher.dispose()
     unpacker.dispose()
     plugins.stopAll()
+    pads.dispose()
     library.close()
   })
   log(`RETRO HUB ${app.getVersion()} démarré dans ${home}`)

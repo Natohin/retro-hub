@@ -1,5 +1,6 @@
 import type { Friend, ProfileCard, ProfileEdit } from './card'
 import type { EmulatorTuning, GameTuning, LiveSession, RawLine } from './tuning'
+import type { GamePad, PadChoice, PadNews, PadProfile, PadsView } from './pads'
 import type { PluginDraft, PluginList } from './plugins'
 import type {
   DatabaseStatus, UpdateInfo, Check, ModCheck, ModDraft, ModdingState, InstalledMods, ModEdit, RomInfo, EmulatorCandidate, EmulatorInput, GameEdit, GameSaves, Prefs, RestoreStep, SaveOverview, ScanProgress, ScanResult, Session, SettingsPatch, Snapshot, ThemeColors
@@ -71,6 +72,28 @@ export interface RetroHubApi {
   /** Montre les réglages d'un jeu dans la fenêtre principale. */
   showTuning(gameId: number): Promise<void>
   updateSettings(patch: SettingsPatch): Promise<void>
+
+  pads(): Promise<PadsView>
+  /** Commence ou arrête l'envoi de l'état des manettes (onPads). */
+  followPads(on: boolean): Promise<void>
+  rumblePad(id: number): Promise<void>
+  /** null crée un profil et l'active pour cette manette. */
+  savePadProfile(id: number | null, profile: Omit<PadProfile, 'id'>, padKey: string | null): Promise<number>
+  deletePadProfile(id: number): Promise<true>
+  setPadChoice(target: string, padKey: string, choice: PadChoice): Promise<true>
+  forgetPad(padKey: string): Promise<true>
+  exportPadProfiles(ids: number[]): Promise<string | null>
+  /** Renvoie le nombre de profils ajoutés ; null si annulé. */
+  importPadProfiles(): Promise<number | null>
+  /** Manette et profil qui serviront pour ce jeu. */
+  gamePad(gameId: number): Promise<GamePad>
+  setGamePad(gameId: number, patch: { target?: string; choice?: PadChoice | null }): Promise<GamePad>
+  /** Rend au pointeur ses valeurs calculées. */
+  resetPointer(gameId: number): Promise<GamePad>
+  /** Pendant une partie : cale le curseur du jeu sur la souris. */
+  startPointer(): Promise<void>
+  /** Place du curseur du jeu, en points de l'écran. */
+  markPointer(x: number, y: number): Promise<string>
 
   createProfile(name: string, color: string): Promise<number>
   updateProfile(id: number, name: string, color: string): Promise<true>
@@ -176,6 +199,7 @@ const methods: Record<ApiMethod, true> = {
   emulatorTuning: true, setEmulatorTuning: true, resetEmulatorTuning: true, emulatorRaw: true, setEmulatorRaw: true, gameTuning: true, setGameTuning: true, resetGameTuning: true,
   selectGameProfile: true, createGameProfile: true, renameGameProfile: true, resetGameProfile: true, deleteGameProfile: true,
   liveSession: true, setLiveVolume: true, keepLiveVolume: true, pauseGame: true, liveAction: true, quitGame: true, openMenu: true, closeMenu: true, showTuning: true,
+  pads: true, followPads: true, rumblePad: true, savePadProfile: true, deletePadProfile: true, setPadChoice: true, forgetPad: true, exportPadProfiles: true, importPadProfiles: true, gamePad: true, setGamePad: true, resetPointer: true, startPointer: true, markPointer: true,
   updateSettings: true, createProfile: true, updateProfile: true, deleteProfile: true, switchProfile: true, profileCard: true, pickPicture: true, customizeProfile: true, exportCard: true, shareProfile: true, stopSharing: true, copyShareLink: true, openShareLink: true, importCards: true, friends: true, friendCard: true, removeFriend: true, updatePrefs: true,
   chooseBackground: true, clearBackground: true, saveTheme: true, deleteTheme: true, createCategory: true, renameCategory: true,
   deleteCategory: true, setGameCategories: true, sessions: true, saveOverview: true, gameSaves: true, linkSave: true, unlinkSave: true,
@@ -188,7 +212,7 @@ const methods: Record<ApiMethod, true> = {
 export const API_METHODS = Object.keys(methods) as ApiMethod[]
 /** Seules demandes acceptées du menu affiché pendant une partie. */
 export const MENU_METHODS: ReadonlySet<ApiMethod> = new Set<ApiMethod>([
-  'snapshot', 'liveSession', 'setLiveVolume', 'keepLiveVolume', 'pauseGame', 'liveAction', 'quitGame', 'closeMenu', 'showTuning', 'gameTuning', 'setGameTuning', 'selectGameProfile'
+  'snapshot', 'liveSession', 'setLiveVolume', 'keepLiveVolume', 'pauseGame', 'liveAction', 'quitGame', 'closeMenu', 'showTuning', 'gameTuning', 'setGameTuning', 'selectGameProfile', 'startPointer', 'markPointer'
 ])
 
 export interface Bridge {
@@ -199,5 +223,7 @@ export interface Bridge {
   onTuning(listener: (gameId: number) => void): () => void
   /** Avancement du téléchargement d'une mise à jour, de 0 à 1. */
   onUpdateProgress(listener: (progress: number) => void): () => void
+  /** Manettes branchées, ou état de l'une d'elles. */
+  onPads(listener: (news: PadNews) => void): () => void
   pathForFile(file: File): string
 }

@@ -28,6 +28,17 @@ Pour modifier la base, ajoutez une entrée à la fin de `MIGRATIONS` dans `datab
 
 DeSmuME lit `%LOCALAPPDATA%\DeSmuME` au lieu de son dossier quand il tourne depuis un dossier temporaire : ne l'essayez pas depuis `%TEMP%`.
 
+## Manettes
+
+`src/native/manettes.cs` lit les manettes avec SDL 3 (`src/native/sdl`, version officielle) et envoie leur état ligne par ligne. `RETROHUB_PADS` le remplace pendant les tests (`tests/fakes`).
+
+- `src/shared/pads.ts` : manettes émulées, commandes, correspondances de départ, profils. Aucun nom d'émulateur dans l'interface.
+- `src/main/core/pad-writers.ts` : une entrée de `PAD_WRITERS` par émulateur traduit un profil en lignes de son fichier. Les noms et numéros viennent du code source de chaque émulateur. Pour en ajouter un, ajoutez une entrée.
+- `src/main/core/pads.ts` : choix de la manette et du profil, suivi pendant la partie. Les lignes passent par `tuning.ts`, qui les rend à la fin.
+- `src/shared/pointer.ts` : angles de la Wiimote qui annulent le calcul de la bibliothèque KPAD de Nintendo.
+
+`npm run essai` prépare dans `release/essai` une version à copier, avec son propre dossier de données. Elle n'est ni installée ni publiée.
+
 ## Modding
 
 - `patches.ts` : un format de patch est une entrée de `FORMATS` (reconnaître, décrire, appliquer). `archive.ts` lit les ZIP et refuse les chemins qui sortent du dossier.

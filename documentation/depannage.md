@@ -19,6 +19,9 @@
 | « Le jeu original ou sa copie modifiée a changé » | Ouvrez **Modding** et appliquez à nouveau le profil. |
 | Un mod ne peut pas être retiré, fichier occupé | Fermez l'émulateur, puis cliquez à nouveau sur **Revenir à l'original**. |
 | Un plugin s'est désactivé | La raison est affichée sous son nom et dans la cloche. |
+| La manette ne répond pas dans un jeu | Branchez-la avant de lancer le jeu et essayez-la dans **Manettes**. Regardez la ligne **Manette** du menu de lancement : elle dit quels réglages sont employés. |
+| Deux manettes apparaissent pour une seule | Steam ou DS4Windows en crée une copie. Fermez-le, ou choisissez la bonne dans **Manettes > Préférences**. |
+| Le curseur de la Wii est décalé | Menu en jeu, puis **Caler le curseur**. |
 | Mauvaise console | Corrigez-la dans **Paramètres du jeu**. |
 | Compilation impossible, fichier occupé | Fermez RETRO HUB et recommencez. |
 | Windows signale un éditeur inconnu | L'application n'est pas signée ; c'est attendu pour une version compilée chez vous. |

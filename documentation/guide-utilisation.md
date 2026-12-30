@@ -143,11 +143,40 @@ Le volume agit sur l'émulateur seul, dans le mélangeur de Windows. Le volume g
 
 Limites connues :
 
-- Les manettes de mGBA, melonDS, DeSmuME et Dolphin se règlent dans l'émulateur : leurs numéros de boutons dépendent du modèle.
 - Une limite d'images par seconde n'est proposée que si l'émulateur en a une.
 - Si deux jeux tournent ensemble sur le même émulateur, seul le premier reçoit ses réglages ; une notification vous le dit.
 - La pause fige l'émulateur entier. Une partie en ligne peut alors se déconnecter.
 - Un émulateur lancé en administrateur ne reçoit pas les commandes immédiates : Windows l'interdit.
+
+## Manettes
+
+L'onglet **Manettes** montre les manettes branchées (USB ou Bluetooth), leur batterie, et leurs boutons en direct. **Commandes dans les jeux** montre ce que fait chaque bouton, pour chaque manette émulée.
+
+Au lancement d'un jeu, RETRO HUB reconnaît la manette et écrit ses touches dans le fichier de l'émulateur, puis remet les vôtres à la fin. Le choix se fait dans cet ordre :
+
+1. la configuration choisie pour ce jeu, dans le menu de lancement ;
+2. celle choisie dans l'onglet Manettes pour cette manette et cette manette émulée ;
+3. en **Automatique** : vos réglages déjà faits dans l'émulateur pour cette manette, sinon la correspondance de RETRO HUB.
+
+**Nouveau profil** permet de changer chaque bouton, les joysticks, les zones mortes et les axes. Un profil s'exporte dans un fichier `.rhpads`.
+
+Si la manette se débranche pendant le jeu, la partie est mise en pause. Rebranchez la même et reprenez. Une autre manette demande de relancer le jeu : les émulateurs ne relisent pas leurs touches en cours de partie.
+
+| Émulateur | Manettes réglées par RETRO HUB |
+| --- | --- |
+| Dolphin, melonDS, mGBA, Lime3DS, PCSX2, DuckStation | Toutes celles que Windows voit |
+| Eden | Toutes, sauf celles qu'il lit avec son propre pilote : à choisir dans Eden |
+| PPSSPP | Xbox, PS4, PS5, Switch Pro |
+| DeSmuME, No$GBA | Toutes, par leurs numéros de boutons Windows |
+| RetroArch et les autres | Aucune : ils gèrent eux-mêmes leurs manettes |
+
+RETRO HUB règle le joueur 1. Un émulateur sans fichier de réglages doit avoir été ouvert une fois.
+
+### Curseur de la Wii
+
+Le curseur du jeu suit la souris de Windows, quelle que soit la taille de la fenêtre. Sans manette, la souris et le clavier suffisent ; avec une manette, choisissez **Viser avec la Wiimote** : la souris, un joystick ou les mouvements de la manette.
+
+Certains jeux déforment eux-mêmes la position. S'il reste un écart, ouvrez le menu en jeu, puis **Caler le curseur** et suivez les deux étapes. Le calage est gardé pour ce jeu.
 
 ## Profil et amis
 

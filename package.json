@@ -1,7 +1,7 @@
 {
   "name": "retro-hub",
   "productName": "RETRO HUB",
-  "version": "4.10.0",
+  "version": "4.11.0",
   "description": "Bibliothèque universelle de jeux rétro",
   "author": "RETRO HUB",
   "license": "MIT",
@@ -13,9 +13,10 @@
     "build": "npm run typecheck && electron-vite build && node scripts/native.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "electron-vite build && node scripts/native.mjs && node tests/e2e/library.mjs && node tests/e2e/auto.mjs && node tests/e2e/profile.mjs && node tests/e2e/personal.mjs && node tests/e2e/tuning.mjs && node tests/e2e/modding.mjs && node tests/e2e/plugins.mjs && node tests/e2e/plugin-starts.mjs && node tests/e2e/performance.mjs",
+    "test:e2e": "electron-vite build && node scripts/native.mjs && node tests/e2e/library.mjs && node tests/e2e/auto.mjs && node tests/e2e/profile.mjs && node tests/e2e/personal.mjs && node tests/e2e/tuning.mjs && node tests/e2e/pads.mjs && node tests/e2e/modding.mjs && node tests/e2e/plugins.mjs && node tests/e2e/plugin-starts.mjs && node tests/e2e/performance.mjs",
     "test:update": "node tests/update.mjs",
     "publier": "node scripts/publier.mjs",
+    "essai": "npm run build && node scripts/essai.mjs",
     "test:installer": "node tests/installer.mjs",
     "package": "npm run build && electron-builder --win dir --publish never",
     "installer": "npm run build && electron-builder --win nsis --publish never && node scripts/update-manifest.mjs"

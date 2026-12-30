@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import {
   cleanValue, fromLevel, PRESETS, sameValue, toLevel, VOLUME,
@@ -16,10 +16,14 @@ import { read3dsHeader } from './n3ds'
 import { switchTitleId } from './switch'
 
 /** Une ligne changée pour la durée d'une partie. */
-interface Change { path: string; style: TuningDriver['style']; section: string; key: string; before: string | null; written: string; /** Rendue même si l'émulateur l'a changée. */ force?: boolean; qtBefore?: string | null }
+interface Change { path: string; style: TuningDriver['style']; section: string; key: string; before: string | null; written: string; /** Rendue même si l'émulateur l'a changée. */ force?: boolean; qtBefore?: string | null; /** Fichier créé pour cette partie. */ created?: boolean; /** Section absente avant cette partie. */ added?: boolean }
 interface Applied { gameId: number; changes: Change[]; values: Values; level: number; /** Volume jamais choisi : la part de celui de Windows. */ relative: boolean; /** Volume que Windows gardait avant la partie. */ windows?: number }
 
 const volumeOf = (value: string | undefined): number | null => (value !== undefined && /^\d{1,3}$/.test(value) ? Math.min(100, Number(value)) : null)
+
+/** Lignes à écrire pour une partie, en plus des réglages : la manette et le pointeur de la Wii. */
+export interface ExtraLine { file: string; section: string; key: string; value: string }
+export type ExtraLines = (get: (file: string, section: string, key: string) => string | null) => Promise<ExtraLine[]>
 
 /**
  * Réglages des émulateurs. Du plus général au plus précis : fichier de l'émulateur, réglages globaux de RETRO HUB,
@@ -283,7 +287,7 @@ export class TuningManager {
    * Écrit les réglages du jeu avant son lancement.
    * « mixer » : le compagnon règle le volume dans Windows ; l'émulateur est alors mis à fond, sinon les deux se cumuleraient.
    */
-  async prepare(game: Game, emulator: Emulator, mixer: boolean): Promise<string[]> {
+  async prepare(game: Game, emulator: Emulator, mixer: boolean, extra: ExtraLines = async () => []): Promise<string[]> {
     const view = await this.gameView(game, emulator, false)
     const level = toLevel(view.volume.value)
     const driver = this.driver(emulator)
@@ -322,15 +326,39 @@ export class TuningManager {
       if (raw === null ? !h.builtin : boundKeys(files, h, raw) === null) plan(h.file, h.section, h.key, h.value, true)
     }
 
+    // La manette de cette partie. Une touche choisie exprès pour ce jeu passe avant elle.
+    const controls = await extra((name, section, key) => (own?.get(section, `${key}\\use_global`) === 'false' ? own : files.file(name))?.get(section, key) ?? null)
+    for (const { file: name, section, key, value } of controls) {
+      const file = own?.get(section, `${key}\\use_global`) === 'false' ? own : files.file(name)
+      const path = file?.path ?? files.paths[name]!
+      const before = file?.get(section, key) ?? null
+      if (sameValue(before ?? '', value) || !existsSync(dirname(path)) || changes.some((c) => c.path === path && c.section === section && c.key === key)) continue
+      // L'émulateur réécrit ces lignes à sa façon : elles sont rendues dans tous les cas.
+      changes.push({ path, style: driver.style, section, key, before, written: value, force: true, ...(!file && { created: true }), ...(file && !file.has(section) && { added: true }), ...(driver.qt && { qtBefore: file?.get(section, `${key}\\default`) ?? null }) })
+    }
+
     // Le journal précède l'écriture : une coupure à n'importe quel moment peut être annulée.
     keep(changes, exact)
     for (const path of new Set(changes.map((c) => c.path))) {
-      this.secure(path)
+      if (existsSync(path)) this.secure(path)
+      else writeFileSync(path, '')
       const file = new IniFile(path, driver.style)
       for (const c of changes) if (c.path === path) { file.set(c.section, c.key, c.written); if (driver.qt) file.set(c.section, `${c.key}\\default`, 'false') }
       file.save()
     }
     return args
+  }
+
+  /** Lecture des fichiers d'un émulateur ; pendant une partie, telles qu'ils étaient avant elle. */
+  reader(emulator: Emulator): (file: string, section: string, key: string) => string | null {
+    const driver = this.driver(emulator)
+    if (!driver) return () => null
+    const files = new Files(driver, this.paths(driver, emulator.exePath))
+    return (name, section, key) => {
+      if (!files.paths[name]) return null
+      const change = this.applied.flatMap((a) => a.changes).find((c) => c.path === files.paths[name] && c.section === section && c.key === key)
+      return change ? change.before : files.file(name)?.get(section, key) ?? null
+    }
   }
 
   /** Rend les anciens réglages. Ce que l'utilisateur a changé dans l'émulateur pendant la partie est gardé. */
@@ -348,7 +376,10 @@ export class TuningManager {
         file.set(c.section, c.key, c.before)
         if (c.qtBefore !== undefined) file.set(c.section, `${c.key}\\default`, c.qtBefore)
       }
+      for (const c of changes) if (c.added) file.dropEmpty(c.section)
       file.save()
+      // Un fichier créé pour la partie disparaît avec elle, sauf si l'émulateur y a ajouté quelque chose.
+      if (changes.some((c) => c.created) && !file.entries().length) rmSync(path)
     }
     this.applied = this.applied.filter((a) => a !== mine)
     this.note()
