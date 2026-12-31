@@ -163,7 +163,8 @@ export interface Settings {
   /** Manettes et pointeur de la Wii. */
   pads: PadPrefs
 }
-export interface ProfileShare { slug: string; url: string; hash: string }
+/** « hideStats » : la page ne montre ni temps, ni parties, ni jeux joués. */
+export interface ProfileShare { slug: string; url: string; hash: string; hideStats?: boolean }
 export type SettingsPatch = Partial<Pick<Settings, 'autoBackup' | 'keepBackups' | 'scanOnStart' | 'minimizeOnLaunch' | 'checkUpdates' | 'autoAdd' | 'autoCovers' | 'searchPc'>> & { launch?: Partial<LaunchPrefs>; pads?: Partial<PadPrefs> }
 
 /** Préférences propres à un profil. */
@@ -298,6 +299,7 @@ export interface Snapshot {
   searchingPc: boolean
   /** Lien public du profil actif, s'il est partagé. */
   shareUrl: string | null
+  shareHidesStats: boolean
   /** Jeu en cours de décompression ; pourcentage inconnu au début. */
   preparing: { gameId: number; percent: number | null } | null
   runningGameIds: number[]

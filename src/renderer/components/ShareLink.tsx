@@ -7,9 +7,11 @@ export function ShareLink({ onClose }: { onClose: () => void }): ReactNode {
   const { data, call, toast } = useStore()
   const [busy, setBusy] = useState(false)
   const url = data.shareUrl
-  const publish = async (): Promise<void> => {
+  const [choice, setChoice] = useState(false)
+  const hidden = url ? data.shareHidesStats : choice
+  const publish = async (hideStats = hidden): Promise<void> => {
     setBusy(true)
-    const made = await call('shareProfile')
+    const made = await call('shareProfile', hideStats)
     setBusy(false)
     if (made) toast({ kind: 'info', text: url ? 'Page mise à jour. Le changement apparaît en ligne en une minute environ.' : 'Votre lien est prêt. La page s’ouvre en une à deux minutes la première fois.' })
   }
@@ -34,7 +36,10 @@ export function ShareLink({ onClose }: { onClose: () => void }): ReactNode {
           <button className="button" onClick={() => void call('openShareLink')}><ExternalLink size={15} />Voir la page</button>
         </div>
       </div> : <p>RETRO HUB crée une page publique sur votre compte GitHub, visible par toute personne qui a le lien ou regarde votre GitHub.</p>}
-      <p className="quiet">La page montre votre nom, votre photo, votre bannière, votre présentation, vos temps de jeu, les jeux déjà joués et votre vitrine. Vos jeux jamais lancés n’y figurent pas.</p>
+      <label className="check"><input type="checkbox" checked={hidden} disabled={busy} onChange={(e) => (url ? void publish(e.target.checked) : setChoice(e.target.checked))} />Ne pas publier mes statistiques</label>
+      <p className="quiet">{hidden
+        ? 'La page montre votre nom, votre photo, votre bannière, votre présentation et votre vitrine. Vos temps de jeu et vos jeux joués restent sur ce PC.'
+        : 'La page montre votre nom, votre photo, votre bannière, votre présentation, vos temps de jeu, les jeux déjà joués et votre vitrine. Vos jeux jamais lancés n’y figurent pas.'}</p>
     </Modal>
   )
 }

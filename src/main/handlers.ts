@@ -254,10 +254,18 @@ export function createHandlers(s: Services): RetroHubApi & Background {
 
   // ─── Lien public du profil ───────────────────────────────
   const sharer = new ProfileSharer()
-  const shareProfile = async (force: boolean): Promise<string> => {
+  let sharing: Promise<unknown> = Promise.resolve()
+  /** Une publication à la fois : sinon, une mise à jour commencée avant un changement de choix pourrait passer après lui. */
+  const shareProfile = (force: boolean, hideStats?: boolean): Promise<string> => {
+    const next = sharing.then(() => putProfile(force, hideStats))
+    sharing = next.catch(() => {})
+    return next
+  }
+  const putProfile = async (force: boolean, choice?: boolean): Promise<string> => {
     const { uid, name } = library.profile()
     const current = config.get().shares[uid]
-    const card = await illustrated(publicCard(trimCard(ownCard(() => null))))
+    const hideStats = choice ?? current?.hideStats ?? false
+    const card = await illustrated(publicCard(trimCard(ownCard(() => null)), hideStats))
     const hash = createHash('sha256').update(JSON.stringify({ ...card, issuedAt: 0 })).digest('hex')
     if (current && !force && current.hash === hash) return current.url
     const used = new Set(Object.values(config.get().shares).map((share) => share.slug))
@@ -265,11 +273,11 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     // L'adresse est choisie une fois pour toutes : changer de nom ne casse pas le lien déjà donné.
     const folder = current?.slug ?? (used.has(base) ? `${base}-${uid.slice(0, 6)}` : base)
     const url = await sharer.publish(folder, (address) => {
-      const files: SharedFile[] = [{ name: 'index.html', data: renderPage(card, platforms, address) }]
+      const files: SharedFile[] = [{ name: 'index.html', data: renderPage(card, platforms, address, hideStats) }]
       if (card.avatar) files.push({ name: 'photo.jpg', data: Buffer.from(card.avatar.slice(card.avatar.indexOf(',') + 1), 'base64') })
       return files
     })
-    config.update({ shares: { ...config.get().shares, [uid]: { slug: folder, url, hash } } })
+    config.update({ shares: { ...config.get().shares, [uid]: { slug: folder, url, hash, hideStats } } })
     s.changed()
     return url
   }
@@ -280,6 +288,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
     config.update({ shares: others })
     s.changed()
   }
+  const shareHidesStats = (): boolean => config.get().shares[library.profile().uid]?.hideStats ?? false
   const shareUrl = (): string | null => config.get().shares[library.profile().uid]?.url ?? null
 
   return {
@@ -327,7 +336,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
         version: app.getVersion(), home: s.home, platforms, games: library.games(), emulators: library.emulators(), folders: library.folders(),
         ignoredCount: library.ignored().length, notifications: library.notifications(), settings: config.get(),
         moddedGameIds: mods.moddedGames(), modCounts: mods.modCounts(), installedCounts, update: update?.info ?? null, profiles: library.profiles(), categories: library.categories(), themes: s.themes(),
-        scan: scanner.progress, searchingPc, shareUrl: shareUrl(), preparing: s.unpacker.current, runningGameIds: launcher.runningIds()
+        scan: scanner.progress, searchingPc, shareUrl: shareUrl(), shareHidesStats: shareHidesStats(), preparing: s.unpacker.current, runningGameIds: launcher.runningIds()
       }
     },
     async importFiles() {
@@ -623,7 +632,7 @@ export function createHandlers(s: Services): RetroHubApi & Background {
       await writeFileAsync(filePath, writeCard(await illustrated(trimCard(ownCard(() => null)))))
       return filePath
     },
-    async shareProfile() { return shareProfile(true) },
+    async shareProfile(hideStats) { return shareProfile(true, hideStats === undefined ? undefined : hideStats === true) },
     async stopSharing() { await unshare(library.profile().uid) },
     async copyShareLink() { clipboard.writeText(shareUrl() ?? fail('Ce profil n’a pas de lien.')) },
     async openShareLink() { await shell.openExternal(shareUrl() ?? fail('Ce profil n’a pas de lien.')) },

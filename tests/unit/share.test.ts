@@ -28,6 +28,15 @@ it('la page ne montre que les jeux joués et la vitrine, sans identifiant intern
   expect(html).toContain('Joué'); expect(html).not.toContain('Jamais lancé'); expect(html).not.toContain('a'.repeat(32))
 })
 
+it('sans statistiques, rien ne part : ni temps, ni parties, ni jeux joués', () => {
+  const shown = publicCard(card(), true)
+  expect(shown.games).toEqual([{ title: 'En vitrine', platformId: 'nes', seconds: 0, plays: 0, lastPlayedAt: null, cover: null }]); expect(JSON.stringify(shown)).not.toContain('1200')
+  expect(publicCard(card({ seconds: 9999, plays: 50, owned: 80 }), true)).toEqual(shown)
+  const html = renderPage(shown, BUILTIN_PLATFORMS, 'https://x/', true)
+  expect(html).toContain('Léa'); expect(html).toContain('Salut'); expect(html).toContain('En vitrine')
+  expect(html).not.toMatch(/Joué|Jeux joués|Niveau|de jeu|partie|Consoles|bibliothèque|0 min|undefined/)
+})
+
 it('aucun texte du profil ne peut devenir du code dans la page', () => {
   const bad = '"><script>alert(1)</script><img src=x onerror=1>'
   const html = renderPage(card({ name: bad, bio: bad, games: [game(bad, 1)], showcase: [0] }), BUILTIN_PLATFORMS, 'https://x/')

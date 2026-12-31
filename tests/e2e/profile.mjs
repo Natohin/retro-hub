@@ -53,6 +53,17 @@ await run('profil', (home) => {
     await t.nav('Accueil'); await t.page.locator('.card-main').first().click(); await t.button('Jouer').click(); await t.nav('Profil')
     for (let i = 0; i < 60 && !online()['lea/index.html'].includes('2 partie(s)'); i++) await t.page.waitForTimeout(250)
     assert.ok(online()['lea/index.html'].includes('2 partie(s)'))
+    // Statistiques gardées pour soi : retirées tout de suite, et pas remises par la partie ni le démarrage suivants.
+    const html = () => online()['lea/index.html'], secret = () => !/de jeu|partie|Niveau|Jeux joués|Consoles/.test(html())
+    const box = () => dialog().getByLabel('Ne pas publier mes statistiques')
+    const until = async (test) => { for (let i = 0; i < 60 && !test(); i++) await t.page.waitForTimeout(250); assert.ok(test()) }
+    await t.button('Mon lien').click(); assert.equal(await box().isChecked(), false); await box().click(); await until(secret); await dialog().getByText('restent sur ce PC').waitFor(); await t.shot('lien-sans-stats')
+    assert.ok(html().includes('Fan de RPG') && html().includes('Pixel Quest') && await box().isChecked())
+    await dialog().getByRole('button', { name: 'Fermer' }).click()
+    await t.nav('Accueil'); await t.page.locator('.card-main').first().click(); await t.button('Jouer').click(); await t.nav('Profil'); await t.page.waitForTimeout(3000); assert.ok(secret())
+    await t.restart(); await t.page.waitForTimeout(1500); assert.ok(secret())
+    await t.nav('Profil'); await t.button('Mon lien').click(); assert.equal(await box().isChecked(), true); await box().click(); await until(() => html().includes('3 partie(s)')); await dialog().getByText('les jeux déjà joués').waitFor()
+    await dialog().getByRole('button', { name: 'Fermer' }).click()
     await t.button('Mon lien').click(); await t.button('Arrêter le partage').click(); await t.button('Créer mon lien public').waitFor({ timeout: 15_000 }); assert.equal(online()['lea/index.html'], undefined)
     await dialog().getByRole('button', { name: 'Fermer' }).click()
   })

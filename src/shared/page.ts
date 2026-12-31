@@ -7,19 +7,21 @@ const played = (seconds: number): string => (seconds >= 60 ? formatDuration(seco
 const day = (at: number): string => new Date(at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** Ce qui est montré en ligne : seulement les jeux déjà joués et ceux de la vitrine. */
-export function publicCard(card: ProfileCard): ProfileCard {
+export function publicCard(card: ProfileCard, hideStats = false): ProfileCard {
+  // Rien n'est seulement masqué : ce qui est privé ne part pas.
+  if (hideStats) return { ...card, uid: '', seconds: 0, plays: 0, recentSeconds: 0, owned: 0, games: card.showcase.map((i) => ({ ...card.games[i]!, seconds: 0, plays: 0, lastPlayedAt: null })), showcase: card.showcase.map((_, i) => i) }
   const kept = card.games.map((_, i) => i).filter((i) => card.games[i]!.plays > 0 || card.showcase.includes(i))
   return { ...card, uid: '', games: kept.map((i) => card.games[i]!), showcase: card.showcase.map((i) => kept.indexOf(i)) }
 }
 
 /** Page autonome : aucun script, aucun appel extérieur, tout texte est échappé. */
-export function renderPage(card: ProfileCard, platforms: Platform[], address: string): string {
+export function renderPage(card: ProfileCard, platforms: Platform[], address: string, hideStats = false): string {
   const console_ = (id: string | null): string => platforms.find((p) => p.id === id)?.name ?? 'Autre console'
   const color = (id: string | null): string => platforms.find((p) => p.id === id)?.color ?? '#5a677f'
   const name = escape(card.name)
   const last = lastPlayed(card)
   const { level, next } = levelOf(card.seconds)
-  const summary = escape(`Niveau ${level} · ${played(card.seconds)} de jeu · ${card.plays} partie(s)${last ? ` · Dernier jeu : ${last.title}` : ''}`)
+  const summary = hideStats ? `Profil RETRO HUB de ${name}` : escape(`Niveau ${level} · ${played(card.seconds)} de jeu · ${card.plays} partie(s)${last ? ` · Dernier jeu : ${last.title}` : ''}`)
   const art = (g: ProfileCard['games'][number]): string => g.cover ? `<img class="art" src="${escape(g.cover)}" alt="">` : `<span class="art blank" style="--c:${escape(color(g.platformId))}">${escape(g.title)}</span>`
   const byConsole = [...Map.groupBy(card.games.filter((g) => g.seconds), (g) => g.platformId)].map(([id, games]) => ({ id, seconds: games.reduce((n, g) => n + g.seconds, 0) })).sort((a, b) => b.seconds - a.seconds)
   const most = byConsole[0]?.seconds ?? 1
@@ -43,11 +45,11 @@ ul{list-style:none;padding:6px 18px}li{display:flex;align-items:center;gap:16px;
 </style></head><body><main>
 <header class="head"${card.banner ? ` style="background-image:linear-gradient(90deg,#0a0d14e6,#0a0d1488 70%,#0a0d1444),url(&quot;${escape(card.banner)}&quot;)"` : ''}>
 ${card.avatar ? `<img class="photo" src="${escape(card.avatar)}" alt="">` : `<span class="photo">${escape([...card.name][0] ?? '?').toUpperCase()}</span>`}
-<div class="who"><h1>${name}</h1>${card.bio ? `<p class="bio">${escape(card.bio)}</p>` : ''}<p>${last ? `Dernière partie : ${escape(last.title)}, le ${day(last.at)}` : 'Aucune partie pour l’instant'}</p></div>
-<p class="level">Niveau <b>${level}</b><small>encore ${played(next)} pour le suivant</small></p></header>
-<section class="figures">${figure(played(card.seconds), 'de jeu')}${figure(played(card.recentSeconds), 'ces deux dernières semaines')}${figure(card.plays, 'partie(s)')}${figure(card.owned, 'jeux dans sa bibliothèque')}</section>
-${card.showcase.length ? `<section><h2>Vitrine</h2><div class="show">${card.showcase.map((i) => card.games[i]!).map((g) => `<div>${art(g)}<p>${escape(g.title)}</p><span class="quiet">${played(g.seconds)}</span></div>`).join('')}</div></section>` : ''}
-<section><h2>Jeux joués</h2>${card.games.some((g) => g.plays) ? `<ul>${card.games.filter((g) => g.plays).map((g) => `<li>${art(g)}<div><b>${escape(g.title)}</b><span class="quiet">${escape(console_(g.platformId))}${g.lastPlayedAt ? `, dernière partie le ${day(g.lastPlayedAt)}` : ''}</span></div><b>${played(g.seconds)}</b></li>`).join('')}</ul>` : '<p class="empty quiet">Aucune partie pour l’instant.</p>'}</section>
+<div class="who"><h1>${name}</h1>${card.bio ? `<p class="bio">${escape(card.bio)}</p>` : ''}${hideStats ? '' : `<p>${last ? `Dernière partie : ${escape(last.title)}, le ${day(last.at)}` : 'Aucune partie pour l’instant'}</p>`}</div>
+${hideStats ? '' : `<p class="level">Niveau <b>${level}</b><small>encore ${played(next)} pour le suivant</small></p>`}</header>
+${hideStats ? '' : `<section class="figures">${figure(played(card.seconds), 'de jeu')}${figure(played(card.recentSeconds), 'ces deux dernières semaines')}${figure(card.plays, 'partie(s)')}${figure(card.owned, 'jeux dans sa bibliothèque')}</section>`}
+${card.showcase.length ? `<section><h2>Vitrine</h2><div class="show">${card.showcase.map((i) => card.games[i]!).map((g) => `<div>${art(g)}<p>${escape(g.title)}</p>${hideStats ? '' : `<span class="quiet">${played(g.seconds)}</span>`}</div>`).join('')}</div></section>` : ''}
+${hideStats ? '' : `<section><h2>Jeux joués</h2>${card.games.some((g) => g.plays) ? `<ul>${card.games.filter((g) => g.plays).map((g) => `<li>${art(g)}<div><b>${escape(g.title)}</b><span class="quiet">${escape(console_(g.platformId))}${g.lastPlayedAt ? `, dernière partie le ${day(g.lastPlayedAt)}` : ''}</span></div><b>${played(g.seconds)}</b></li>`).join('')}</ul>` : '<p class="empty quiet">Aucune partie pour l’instant.</p>'}</section>`}
 ${byConsole.length ? `<section><h2>Consoles</h2><ul>${byConsole.map((c) => `<li><div><b>${escape(console_(c.id))}</b><div class="bar" style="--c:${escape(color(c.id))}"><i style="width:${Math.max(2, Math.round(c.seconds / most * 100))}%"></i></div></div><b>${played(c.seconds)}</b></li>`).join('')}</ul></section>` : ''}
 <footer>Mis à jour le ${day(card.issuedAt)} par RETRO HUB</footer>
 </main></body></html>

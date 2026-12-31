@@ -1,0 +1,1 @@
+Nouvelle option dans Mon lien : ne pas publier ses statistiques sur sa page de profil.

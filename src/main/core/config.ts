@@ -65,7 +65,7 @@ export class Config {
       searchPc: flag(stored?.searchPc, DEFAULTS.searchPc),
       emulatorDirs: texts(stored?.emulatorDirs),
       ignoredEmulators: texts(stored?.ignoredEmulators),
-      shares: Object.fromEntries(Object.entries(stored?.shares ?? {}).filter(([, s]) => /^[a-z0-9-]+$/.test(s?.slug) && /^https:\/\//.test(s.url) && typeof s.hash === 'string')),
+      shares: Object.fromEntries(Object.entries(stored?.shares ?? {}).filter(([, s]) => /^[a-z0-9-]+$/.test(s?.slug) && /^https:\/\//.test(s.url) && typeof s.hash === 'string').map(([uid, s]) => [uid, { slug: s.slug, url: s.url, hash: s.hash, hideStats: s.hideStats === true }])),
       launch: cleanLaunch(stored?.launch), pads: cleanPadPrefs(stored?.pads)
     }
     if (typeof stored?.displayName === 'string' && stored.displayName.trim()) this.legacy.displayName = stored.displayName.trim().slice(0, 40)

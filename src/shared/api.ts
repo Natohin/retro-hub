@@ -113,7 +113,8 @@ export interface RetroHubApi {
   /** Enregistre la carte du profil actif dans un fichier à envoyer. */
   exportCard(): Promise<string | null>
   /** Publie le profil actif, ou met sa page à jour ; rend son lien. */
-  shareProfile(): Promise<string>
+  /** « hideStats » garde les temps et les jeux joués hors de la page ; sans lui, le choix précédent est gardé. */
+  shareProfile(hideStats?: boolean): Promise<string>
   stopSharing(): Promise<void>
   copyShareLink(): Promise<void>
   openShareLink(): Promise<void>
